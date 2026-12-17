@@ -51,7 +51,7 @@ app.use('/api/users', userRoutes)
 app.use('/api/analytics', analyticsRoutes)
 app.use('/api/designs', designRoutes)
 app.use('/api/cart', cartRoutes)
-app.use('/api/pricing', pricingRoutes)+
+app.use('/api/pricing', pricingRoutes)
 
 app.use((req, res) => {
   res.status(404).json({
