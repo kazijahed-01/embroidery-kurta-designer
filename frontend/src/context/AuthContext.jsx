@@ -1,8 +1,10 @@
+
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState
 } from 'react'
 import { supabase } from '../lib/supabase'
@@ -14,74 +16,150 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
 
+  // Prevent an older profile request from overwriting newer auth state.
+  const profileRequestId = useRef(0)
+
   const fetchUserProfile = useCallback(async (authUser) => {
     const userId =
       typeof authUser === 'string' ? authUser : authUser?.id
 
     if (!userId) return
 
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
+    const requestId = ++profileRequestId.current
 
-    if (data) {
-      setUser(data)
-      setIsAdmin(data.role === 'admin')
-      return
-    }
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle()
 
-    console.error('Could not load profile:', error)
+      // Ignore results from outdated requests.
+      if (requestId !== profileRequestId.current) return
 
-    // Temporary safe fallback while a profile is being created.
-    // This never grants admin access.
-    if (typeof authUser !== 'string') {
-      setUser({
-        id: authUser.id,
-        email: authUser.email,
-        name:
-          authUser.user_metadata?.name ||
-          authUser.email?.split('@')[0] ||
-          'User',
-        phone: authUser.user_metadata?.phone || '',
-        role: 'user'
-      })
-      setIsAdmin(false)
+      if (error) {
+        console.error('Could not load profile:', error)
+      }
+
+      if (data) {
+        setUser(data)
+        setIsAdmin(data.role === 'admin')
+        return data
+      }
+
+      // A missing profile and a failed query are different situations.
+      // Keep a safe temporary fallback for authenticated users.
+      if (typeof authUser !== 'string') {
+        const fallbackUser = {
+          id: authUser.id,
+          email: authUser.email,
+          name:
+            authUser.user_metadata?.name ||
+            authUser.email?.split('@')[0] ||
+            'User',
+          phone: authUser.user_metadata?.phone || '',
+          role: 'user'
+        }
+
+        setUser(fallbackUser)
+        setIsAdmin(false)
+        return fallbackUser
+      }
+
+      return null
+    } catch (error) {
+      if (requestId !== profileRequestId.current) return
+
+      console.error('Unexpected profile loading error:', error)
+
+      if (typeof authUser !== 'string') {
+        const fallbackUser = {
+          id: authUser.id,
+          email: authUser.email,
+          name:
+            authUser.user_metadata?.name ||
+            authUser.email?.split('@')[0] ||
+            'User',
+          phone: authUser.user_metadata?.phone || '',
+          role: 'user'
+        }
+
+        setUser(fallbackUser)
+        setIsAdmin(false)
+        return fallbackUser
+      }
+
+      return null
     }
   }, [])
 
   useEffect(() => {
+    let mounted = true
+
     const initializeAuth = async () => {
-      const {
-        data: { session }
-      } = await supabase.auth.getSession()
+      setLoading(true)
 
-      if (session?.user) {
-        await fetchUserProfile(session.user)
+      try {
+        const {
+          data: { session },
+          error
+        } = await supabase.auth.getSession()
+
+        if (error) throw error
+        if (!mounted) return
+
+        if (session?.user) {
+          await fetchUserProfile(session.user)
+        } else {
+          profileRequestId.current += 1
+          setUser(null)
+          setIsAdmin(false)
+        }
+      } catch (error) {
+        console.error('Auth initialization failed:', error)
+
+        if (mounted) {
+          profileRequestId.current += 1
+          setUser(null)
+          setIsAdmin(false)
+        }
+      } finally {
+        if (mounted) setLoading(false)
       }
-
-      setLoading(false)
     }
 
-    initializeAuth()
+    void initializeAuth()
 
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setTimeout(() => {
-          fetchUserProfile(session.user)
-        }, 0)
-      } else {
-        setUser(null)
-        setIsAdmin(false)
-      }
+      // Defer Supabase queries until outside the auth callback.
+      setTimeout(async () => {
+        if (!mounted) return
 
-      setLoading(false)
+        setLoading(true)
+
+        try {
+          if (session?.user) {
+            await fetchUserProfile(session.user)
+          } else {
+            profileRequestId.current += 1
+            setUser(null)
+            setIsAdmin(false)
+          }
+        } catch (error) {
+          console.error('Auth state update failed:', error)
+        } finally {
+          if (mounted) setLoading(false)
+        }
+      }, 0)
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      mounted = false
+      profileRequestId.current += 1
+      subscription.unsubscribe()
+    }
   }, [fetchUserProfile])
 
   const signUp = async (email, password, name, phone) => {
@@ -106,15 +184,14 @@ export function AuthProvider({ children }) {
   }
 
   const updatePassword = async (password) => {
-    return supabase.auth.updateUser({
-      password
-    })
+    return supabase.auth.updateUser({ password })
   }
 
   const signOut = async () => {
     const { error } = await supabase.auth.signOut()
 
     if (!error) {
+      profileRequestId.current += 1
       setUser(null)
       setIsAdmin(false)
     }
@@ -125,13 +202,10 @@ export function AuthProvider({ children }) {
   const updateProfile = async (updates) => {
     if (!user) {
       return {
-        error: {
-          message: 'You are not logged in.'
-        }
+        error: { message: 'You are not logged in.' }
       }
     }
 
-    // Never allow a browser request to alter role or status.
     const allowedFields = [
       'name',
       'phone',
@@ -160,7 +234,7 @@ export function AuthProvider({ children }) {
       .select()
       .single()
 
-    if (data) {
+    if (data && !error) {
       setUser(data)
       setIsAdmin(data.role === 'admin')
     }
@@ -191,7 +265,9 @@ export function useAuth() {
   const context = useContext(AuthContext)
 
   if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider')
+    throw new Error(
+      'useAuth must be used within an AuthProvider'
+    )
   }
 
   return context

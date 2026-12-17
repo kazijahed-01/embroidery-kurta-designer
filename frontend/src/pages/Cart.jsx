@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useCart } from '../context/CartContext'
@@ -13,7 +14,8 @@ import {
   CreditCard,
   Gift,
   Truck,
-  CheckCircle
+  CheckCircle,
+  AlertTriangle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -67,19 +69,6 @@ function normalizeColor(color) {
   return namedColors[value.toLowerCase()] || '#ec4899'
 }
 
-function getEmbroiderySymbol(name = '') {
-  const value = name.toLowerCase()
-
-  if (value.includes('floral') || value.includes('flower')) return '🌸'
-  if (value.includes('paisley')) return '🌿'
-  if (value.includes('peacock')) return '🦚'
-  if (value.includes('butterfly')) return '🦋'
-  if (value.includes('leaf')) return '🍃'
-  if (value.includes('star')) return '⭐'
-
-  return '✨'
-}
-
 export function Cart() {
   const {
     cartItems,
@@ -98,6 +87,8 @@ export function Cart() {
   const [promoCode, setPromoCode] = useState('')
   const [discountRate, setDiscountRate] = useState(0)
   const [showCheckout, setShowCheckout] = useState(false)
+  const [showOrderConfirmation, setShowOrderConfirmation] = useState(false)
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState('')
   const [addresses, setAddresses] = useState([])
   const [addressesLoading, setAddressesLoading] = useState(false)
@@ -165,7 +156,7 @@ export function Cart() {
       })
     } catch (error) {
       console.error('Could not load addresses:', error)
-      toast.error('Could not load saved addresses 😢')
+      toast.error('Could not load saved addresses')
     } finally {
       setAddressesLoading(false)
     }
@@ -195,7 +186,7 @@ export function Cart() {
     event.preventDefault()
 
     if (!user) {
-      toast.error('Please login first 🔒')
+      toast.error('Please login first')
       return
     }
 
@@ -232,12 +223,12 @@ export function Cart() {
       setSelectedAddressId(data.id)
       setShowAddressForm(false)
 
-      toast.success('Address saved! 📍')
+      toast.success('Address saved successfully')
 
       await loadAddresses()
     } catch (error) {
       console.error('Could not save address:', error)
-      toast.error('Could not save address 😢')
+      toast.error('Could not save address')
     }
   }
 
@@ -253,42 +244,76 @@ export function Cart() {
 
     if (codes[code]) {
       setDiscountRate(codes[code])
-
-      toast.success(`Promo applied! ${codes[code]}% off ✨`)
+      toast.success(`Promo applied! ${codes[code]}% off`)
     } else {
       setDiscountRate(0)
-      toast.error('Invalid promo code 😢')
+      toast.error('Invalid promo code')
     }
   }
 
   const handleCheckout = () => {
     if (!user) {
-      toast.error('Please login to checkout 🔒')
+      toast.error('Please login to checkout')
       return
     }
 
     if (cartItems.length === 0) {
-      toast.error('Your cart is empty 🛒')
+      toast.error('Your cart is empty')
       return
     }
 
     setShowCheckout(true)
   }
 
-  const completeOrder = async () => {
+  // Validate checkout details before showing the confirmation popup.
+  const handlePlaceOrderClick = () => {
+    if (!user) {
+      toast.error('Please login first')
+      return
+    }
+
+    if (cartItems.length === 0) {
+      toast.error('Your cart is empty')
+      return
+    }
+
     const selectedAddress = addresses.find(
       (address) => address.id === selectedAddressId
     )
 
     if (!selectedAddress) {
-      toast.error('Please select or add a delivery address 📍')
+      toast.error('Please select or add a delivery address')
       return
     }
 
     if (!paymentMethod) {
-      toast.error('Please select a payment method 💳')
+      toast.error('Please select a payment method')
       return
     }
+
+    setShowOrderConfirmation(true)
+  }
+
+  const completeOrder = async () => {
+    if (isPlacingOrder) return
+
+    if (!user || cartItems.length === 0) {
+      toast.error('Your session or cart is no longer valid')
+      setShowOrderConfirmation(false)
+      return
+    }
+
+    const selectedAddress = addresses.find(
+      (address) => address.id === selectedAddressId
+    )
+
+    if (!selectedAddress || !paymentMethod) {
+      toast.error('Please check your address and payment method')
+      setShowOrderConfirmation(false)
+      return
+    }
+
+    setIsPlacingOrder(true)
 
     const cartDetails = cartItems.map((cartItem) => {
       const productOrDesign =
@@ -312,7 +337,8 @@ export function Cart() {
     })
 
     if (cartDetails.some((item) => item === null)) {
-      toast.error('One cart item could not be processed 😢')
+      toast.error('One cart item could not be processed')
+      setIsPlacingOrder(false)
       return
     }
 
@@ -359,21 +385,32 @@ export function Cart() {
         console.error('Order items error:', itemsError)
 
         toast.error(
-          'Order was created, but its items could not be saved 😢'
+          'Order was created, but its items could not be saved. Please contact support.'
         )
+
+        setShowOrderConfirmation(false)
+        setShowCheckout(false)
+        navigate('/orders')
         return
       }
 
-      await clearCart()
+      const clearResult = await clearCart()
 
+      if (clearResult?.error) {
+        console.error('Could not clear cart after order:', clearResult.error)
+      }
+
+      setShowOrderConfirmation(false)
       setShowCheckout(false)
 
-      toast.success(`Order ${newOrder.order_number} placed! 🎉`)
+      toast.success(`Order ${newOrder.order_number} placed successfully!`)
 
       navigate('/orders')
     } catch (error) {
       console.error('Checkout error:', error)
-      toast.error('Could not create your order 😢')
+      toast.error(error.message || 'Could not create your order')
+    } finally {
+      setIsPlacingOrder(false)
     }
   }
 
@@ -383,7 +420,7 @@ export function Cart() {
         <div className="card p-12 text-center">
           <div className="loading-thread mx-auto mb-4" />
           <p className="font-poppins text-pink-500">
-            Loading your cart... 🛒
+            Loading your cart...
           </p>
         </div>
       </div>
@@ -502,7 +539,6 @@ export function Cart() {
                   transition={{ delay: index * 0.05, duration: 0.3 }}
                   className="card-elevated flex flex-col md:flex-row gap-4 p-4"
                 >
-                  {/* Kurta image preview */}
                   <div className="relative w-full h-56 md:w-40 md:h-48 flex-shrink-0 rounded-xl bg-gradient-to-br from-pink-50 to-pink-100 overflow-hidden">
                     <img
                       src={imageSrc}
@@ -518,7 +554,6 @@ export function Cart() {
                       }}
                     />
 
-                    {/* Color indicator */}
                     <div className="absolute bottom-2 left-2 flex items-center gap-2 bg-white/90 rounded-full px-2 py-1 shadow-sm">
                       <span
                         className="w-4 h-4 rounded-full border border-gray-300"
@@ -635,7 +670,7 @@ export function Cart() {
                           className="p-2 rounded-lg text-pink-400 hover:bg-pink-50"
                           aria-label="Add to wishlist"
                           onClick={() =>
-                            toast('Wishlist feature is not connected yet 💗')
+                            toast('Wishlist feature is not connected yet')
                           }
                         >
                           <Heart className="w-5 h-5" />
@@ -679,7 +714,6 @@ export function Cart() {
           )}
         </motion.div>
 
-        {/* Order summary */}
         <motion.aside
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
@@ -792,7 +826,9 @@ export function Cart() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-            onClick={() => setShowCheckout(false)}
+            onClick={() => {
+              if (!isPlacingOrder) setShowCheckout(false)
+            }}
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
@@ -810,6 +846,7 @@ export function Cart() {
                   onClick={() => setShowCheckout(false)}
                   className="p-2 rounded-xl text-pink-500 hover:bg-pink-100"
                   aria-label="Close checkout"
+                  disabled={isPlacingOrder}
                 >
                   ✕
                 </button>
@@ -1140,13 +1177,133 @@ export function Cart() {
                 </div>
 
                 <motion.button
-                  onClick={completeOrder}
-                  className="btn-primary w-full py-4 text-lg"
+                  type="button"
+                  onClick={handlePlaceOrderClick}
+                  disabled={isPlacingOrder}
+                  className="btn-primary w-full py-4 text-lg disabled:opacity-60"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                 >
                   Place Order 🎉
                 </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Order confirmation popup */}
+      <AnimatePresence>
+        {showOrderConfirmation && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              if (!isPlacingOrder) setShowOrderConfirmation(false)
+            }}
+          >
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.85, opacity: 0, y: 20 }}
+              transition={{ duration: 0.25 }}
+              className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-3xl shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="order-confirmation-title"
+            >
+              <div className="p-6 text-center bg-gradient-to-br from-pink-50 to-rose-50 border-b border-pink-100">
+                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-amber-100 flex items-center justify-center">
+                  <AlertTriangle className="w-8 h-8 text-amber-600" />
+                </div>
+
+                <h2
+                  id="order-confirmation-title"
+                  className="font-playfair text-2xl font-bold text-pink-800"
+                >
+                  Confirm Your Order
+                </h2>
+
+                <p className="font-poppins text-sm text-pink-500 mt-2">
+                  Please review your customized order carefully.
+                </p>
+              </div>
+
+              <div className="p-6">
+                <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl mb-5">
+                  <p className="font-poppins font-semibold text-amber-800 text-center">
+                    Important: Once your order is placed, it cannot be
+                    modified or re-customized.
+                  </p>
+                </div>
+
+                <p className="font-poppins text-sm text-gray-600 text-center mb-4">
+                  Please check your selected style, fabric, color, embroidery,
+                  size, quantity, delivery address, and payment method before
+                  confirming.
+                </p>
+
+                <div className="grid grid-cols-2 gap-2 mb-5">
+                  {[
+                    '👗 Kurta Style',
+                    '🧵 Fabric',
+                    '🎨 Color',
+                    '✨ Embroidery',
+                    '📍 Position',
+                    '📏 Size'
+                  ].map((item) => (
+                    <div
+                      key={item}
+                      className="p-3 rounded-xl bg-pink-50 text-pink-700 text-sm font-poppins text-center"
+                    >
+                      {item}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-4 bg-pink-50 rounded-2xl text-center mb-5">
+                  <p className="font-poppins text-sm text-pink-500">
+                    Order Total
+                  </p>
+
+                  <p className="font-playfair text-3xl font-bold text-pink-700 mt-1">
+                    ₹{total.toFixed(0)}
+                  </p>
+                </div>
+
+                <p className="font-poppins font-medium text-gray-700 text-center mb-6">
+                  Are you sure you want to place this order?
+                </p>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    disabled={isPlacingOrder}
+                    onClick={() => setShowOrderConfirmation(false)}
+                    className="btn-secondary flex-1 py-3 disabled:opacity-60"
+                  >
+                    Go Back & Review
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isPlacingOrder}
+                    onClick={completeOrder}
+                    className="btn-primary flex-1 py-3 disabled:opacity-60"
+                  >
+                    {isPlacingOrder
+                      ? 'Placing Order...'
+                      : 'Yes, Place Order ✓'}
+                  </button>
+                </div>
+
+                <p className="font-poppins text-xs text-gray-400 text-center mt-4">
+                  By confirming, you acknowledge that the customization
+                  details are correct and cannot be changed after placement.
+                </p>
               </div>
             </motion.div>
           </motion.div>

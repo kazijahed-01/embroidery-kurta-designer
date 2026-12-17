@@ -9,6 +9,7 @@ import {
   Package,
   Users,
   BarChart3,
+  DollarSign,
   LogOut,
   Moon,
   Sun,
@@ -58,6 +59,12 @@ const adminNavItems = [
     icon: BarChart3,
     emoji: '📈',
   },
+  {
+  path: '/admin/pricing',
+  label: 'Pricing',
+  icon: DollarSign,
+  emoji: '💰',
+},
 ]
 
 export function AdminLayout() {

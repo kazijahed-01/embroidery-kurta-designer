@@ -898,3 +898,513 @@ form {
     -webkit-tap-highlight-color: transparent;
   }
 }
+/* =========================================================
+   THREAD & BLOOM
+   DYNAMIC ACCENT COLOR
+   This connects Settings -> Accent Color
+   ========================================================= */
+
+:root {
+  --user-accent-color: #ec4899;
+}
+
+/* ---------------------------------------------------------
+   Main accent colors
+   --------------------------------------------------------- */
+
+.text-pink-300 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 45%,
+    white
+  ) !important;
+}
+
+.text-pink-400 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 65%,
+    white
+  ) !important;
+}
+
+.text-pink-500 {
+  color: var(--user-accent-color) !important;
+}
+
+.text-pink-600 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 90%,
+    black
+  ) !important;
+}
+
+.text-pink-700 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 75%,
+    black
+  ) !important;
+}
+
+.text-pink-800 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 65%,
+    black
+  ) !important;
+}
+
+.text-pink-900 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 55%,
+    black
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Background colors
+   --------------------------------------------------------- */
+
+.bg-pink-50 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 7%,
+    white
+  ) !important;
+}
+
+.bg-pink-100 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 14%,
+    white
+  ) !important;
+}
+
+.bg-pink-200 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 22%,
+    white
+  ) !important;
+}
+
+.bg-pink-300 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 35%,
+    white
+  ) !important;
+}
+
+.bg-pink-400 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 55%,
+    white
+  ) !important;
+}
+
+.bg-pink-500 {
+  background-color: var(--user-accent-color) !important;
+}
+
+.bg-pink-600 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 90%,
+    black
+  ) !important;
+}
+
+.bg-pink-700 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 75%,
+    black
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Borders
+   --------------------------------------------------------- */
+
+.border-pink-100 {
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 15%,
+    white
+  ) !important;
+}
+
+.border-pink-200 {
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 25%,
+    white
+  ) !important;
+}
+
+.border-pink-300 {
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 40%,
+    white
+  ) !important;
+}
+
+.border-pink-400 {
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 60%,
+    white
+  ) !important;
+}
+
+.border-pink-500 {
+  border-color: var(--user-accent-color) !important;
+}
+
+/* ---------------------------------------------------------
+   Ring colors
+   --------------------------------------------------------- */
+
+.ring-pink-200 {
+  --tw-ring-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 25%,
+    white
+  ) !important;
+}
+
+.ring-pink-300 {
+  --tw-ring-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 40%,
+    white
+  ) !important;
+}
+
+.ring-pink-400 {
+  --tw-ring-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 60%,
+    white
+  ) !important;
+}
+
+.ring-pink-500 {
+  --tw-ring-color: var(--user-accent-color) !important;
+}
+
+/* ---------------------------------------------------------
+   Hover backgrounds
+   --------------------------------------------------------- */
+
+.hover\:bg-pink-50:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 7%,
+    white
+  ) !important;
+}
+
+.hover\:bg-pink-100:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 14%,
+    white
+  ) !important;
+}
+
+.hover\:bg-pink-200:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 22%,
+    white
+  ) !important;
+}
+
+.hover\:bg-pink-300:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 35%,
+    white
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Hover text
+   --------------------------------------------------------- */
+
+.hover\:text-pink-600:hover {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 90%,
+    black
+  ) !important;
+}
+
+.hover\:text-pink-700:hover {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 75%,
+    black
+  ) !important;
+}
+
+.hover\:text-pink-800:hover {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 65%,
+    black
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Gradients
+   --------------------------------------------------------- */
+
+.bg-gradient-pink-dark {
+  background-image: linear-gradient(
+    135deg,
+    var(--user-accent-color),
+    color-mix(
+      in srgb,
+      var(--user-accent-color) 65%,
+      black
+    )
+  ) !important;
+}
+
+.bg-gradient-pink {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(
+      in srgb,
+      var(--user-accent-color) 8%,
+      white
+    ),
+    color-mix(
+      in srgb,
+      var(--user-accent-color) 18%,
+      white
+    )
+  ) !important;
+}
+
+.from-pink-100 {
+  --tw-gradient-from: color-mix(
+    in srgb,
+    var(--user-accent-color) 14%,
+    white
+  ) !important;
+}
+
+.from-pink-50 {
+  --tw-gradient-from: color-mix(
+    in srgb,
+    var(--user-accent-color) 7%,
+    white
+  ) !important;
+}
+
+.to-pink-50 {
+  --tw-gradient-to: color-mix(
+    in srgb,
+    var(--user-accent-color) 7%,
+    white
+  ) !important;
+}
+
+.to-pink-100 {
+  --tw-gradient-to: color-mix(
+    in srgb,
+    var(--user-accent-color) 14%,
+    white
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Shadows
+   --------------------------------------------------------- */
+
+.shadow-pink-200\/50 {
+  --tw-shadow-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 25%,
+    transparent
+  ) !important;
+}
+
+.shadow-pink-300\/50 {
+  --tw-shadow-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 35%,
+    transparent
+  ) !important;
+}
+
+.shadow-pink-400\/50 {
+  --tw-shadow-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 45%,
+    transparent
+  ) !important;
+}
+
+.shadow-pink-500\/30 {
+  --tw-shadow-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 30%,
+    transparent
+  ) !important;
+}
+
+.shadow-pink-500\/40 {
+  --tw-shadow-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 40%,
+    transparent
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Selection
+   --------------------------------------------------------- */
+
+::selection {
+  background-color: var(--user-accent-color) !important;
+  color: white !important;
+}
+
+/* ---------------------------------------------------------
+   Scrollbar
+   --------------------------------------------------------- */
+
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 70%,
+    white
+  ) !important;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--user-accent-color) !important;
+}
+
+/* ---------------------------------------------------------
+   Common custom components
+   --------------------------------------------------------- */
+
+.btn-primary {
+  background-image: linear-gradient(
+    135deg,
+    var(--user-accent-color),
+    color-mix(
+      in srgb,
+      var(--user-accent-color) 65%,
+      black
+    )
+  ) !important;
+}
+
+.btn-secondary {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 75%,
+    black
+  ) !important;
+
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 25%,
+    white
+  ) !important;
+}
+
+.btn-ghost {
+  color: var(--user-accent-color) !important;
+}
+
+.nav-link:hover {
+  color: var(--user-accent-color) !important;
+
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 7%,
+    white
+  ) !important;
+}
+
+.nav-link-active {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 75%,
+    black
+  ) !important;
+
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 14%,
+    white
+  ) !important;
+}
+
+/* ---------------------------------------------------------
+   Dark mode + dynamic accent
+   --------------------------------------------------------- */
+
+html.dark .text-pink-300,
+html.dark .text-pink-400,
+html.dark .text-pink-500,
+html.dark .text-pink-600,
+html.dark .text-pink-700,
+html.dark .text-pink-800 {
+  color: color-mix(
+    in srgb,
+    var(--user-accent-color) 65%,
+    white
+  ) !important;
+}
+
+html.dark .bg-pink-50 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 10%,
+    #1f2937
+  ) !important;
+}
+
+html.dark .bg-pink-100 {
+  background-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 16%,
+    #374151
+  ) !important;
+}
+
+html.dark .border-pink-100,
+html.dark .border-pink-200 {
+  border-color: color-mix(
+    in srgb,
+    var(--user-accent-color) 35%,
+    #4b5563
+  ) !important;
+}
+
+html.dark .bg-gradient-pink-dark {
+  background-image: linear-gradient(
+    135deg,
+    var(--user-accent-color),
+    color-mix(
+      in srgb,
+      var(--user-accent-color) 60%,
+      black
+    )
+  ) !important;
+}

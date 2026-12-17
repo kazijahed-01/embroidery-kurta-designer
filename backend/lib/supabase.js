@@ -20,5 +20,7 @@ export const TABLES = {
   CART_ITEMS: 'cart_items',
   ADDRESSES: 'addresses',
   PROMO_CODES: 'promo_codes',
-  SETTINGS: 'settings'
+  SETTINGS: 'settings',
+  KURTA_STYLE_PRICES: 'kurta_style_prices',
+  FABRIC_PRICES: 'fabric_prices'
 }

@@ -17,7 +17,7 @@ import toast from 'react-hot-toast'
 
 // --------------------------------------------------
 // KURTA IMAGES
-// Images must be inside frontend/public/kurtas/
+// Files must exist in frontend/public/kurtas/
 // --------------------------------------------------
 
 const kurtaImages = {
@@ -27,122 +27,6 @@ const kurtaImages = {
   short: '/kurtas/kurta-collection4.png',
   long: '/kurtas/kurta-collection5.png',
   western: '/kurtas/kurta-collection6.png'
-}
-
-// --------------------------------------------------
-// RECOLOUR KURTA PNG
-// Preserves transparency and original shading.
-// --------------------------------------------------
-
-function useRecoloredKurta(imagePath, color) {
-  const [recoloredImage, setRecoloredImage] = useState('')
-  const [imageError, setImageError] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    let generatedUrl = ''
-
-    setRecoloredImage('')
-    setImageError(false)
-
-    if (!imagePath) {
-      setImageError(true)
-      return
-    }
-
-    const image = new Image()
-
-    image.onload = () => {
-      if (cancelled) return
-
-      try {
-        const canvas = document.createElement('canvas')
-        canvas.width = image.naturalWidth
-        canvas.height = image.naturalHeight
-
-        const ctx = canvas.getContext('2d', {
-          willReadFrequently: true
-        })
-
-        if (!ctx) {
-          throw new Error('Canvas is unavailable')
-        }
-
-        ctx.drawImage(image, 0, 0)
-
-        const imageData = ctx.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height
-        )
-
-        const pixels = imageData.data
-
-        const validHex = /^#([0-9a-f]{6})$/i.test(color || '')
-        const hex = validHex ? color : '#ffffff'
-
-        const targetR = parseInt(hex.slice(1, 3), 16)
-        const targetG = parseInt(hex.slice(3, 5), 16)
-        const targetB = parseInt(hex.slice(5, 7), 16)
-
-        for (let i = 0; i < pixels.length; i += 4) {
-          const alpha = pixels[i + 3]
-
-          // Keep the transparent background transparent.
-          if (alpha === 0) continue
-
-          const r = pixels[i]
-          const g = pixels[i + 1]
-          const b = pixels[i + 2]
-
-          // Preserve the shading of a white garment.
-          const brightness =
-            (r * 0.299 + g * 0.587 + b * 0.114) / 255
-
-          // Maintain enough brightness to show fabric details.
-          const shade = 0.35 + brightness * 0.65
-
-          pixels[i] = Math.min(255, Math.round(targetR * shade))
-          pixels[i + 1] = Math.min(255, Math.round(targetG * shade))
-          pixels[i + 2] = Math.min(255, Math.round(targetB * shade))
-        }
-
-        ctx.putImageData(imageData, 0, 0)
-
-        canvas.toBlob(blob => {
-          if (!blob || cancelled) return
-
-          generatedUrl = URL.createObjectURL(blob)
-          setRecoloredImage(generatedUrl)
-        }, 'image/png')
-      } catch (error) {
-        console.error('Kurta recolouring failed:', error)
-
-        if (!cancelled) {
-          setImageError(true)
-        }
-      }
-    }
-
-    image.onerror = () => {
-      if (!cancelled) {
-        setImageError(true)
-      }
-    }
-
-    image.src = imagePath
-
-    return () => {
-      cancelled = true
-
-      if (generatedUrl) {
-        URL.revokeObjectURL(generatedUrl)
-      }
-    }
-  }, [imagePath, color])
-
-  return { recoloredImage, imageError }
 }
 
 // --------------------------------------------------
@@ -158,10 +42,6 @@ const steps = [
   { id: 6, label: 'Customize', icon: '✨' },
   { id: 7, label: 'Preview', icon: '👁️' }
 ]
-
-// --------------------------------------------------
-// EMBROIDERY COLORS
-// --------------------------------------------------
 
 const embroideryColors = [
   '#ec4899',
@@ -201,73 +81,256 @@ const hexToFilter = hex => {
   return filters[hex?.toLowerCase()] || 'none'
 }
 
-function EmbroideryMark({ icon, color, size = 'text-4xl' }) {
+// --------------------------------------------------
+// SAFE COLOR HELPERS
+// --------------------------------------------------
+
+const normalizeHex = color =>
+  /^#[0-9a-f]{6}$/i.test(color || '')
+    ? color
+    : '#ffffff'
+
+const getRgb = hex => ({
+  r: parseInt(hex.slice(1, 3), 16),
+  g: parseInt(hex.slice(3, 5), 16),
+  b: parseInt(hex.slice(5, 7), 16)
+})
+
+const clamp = (value, min, max) =>
+  Math.max(min, Math.min(max, value))
+
+// --------------------------------------------------
+// RECOLOUR KURTA IMAGE
+// --------------------------------------------------
+
+function useRecoloredKurta(imagePath, color) {
+  const [recoloredImage, setRecoloredImage] = useState('')
+  const [imageError, setImageError] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    let generatedUrl = ''
+
+    setRecoloredImage('')
+    setImageError(false)
+
+    if (!imagePath) {
+      setImageError(true)
+      return undefined
+    }
+
+    const image = new Image()
+
+    image.onload = () => {
+      if (cancelled) return
+
+      try {
+        const canvas = document.createElement('canvas')
+
+        canvas.width = image.naturalWidth
+        canvas.height = image.naturalHeight
+
+        const ctx = canvas.getContext('2d', {
+          willReadFrequently: true
+        })
+
+        if (!ctx) {
+          throw new Error('Canvas is unavailable')
+        }
+
+        ctx.drawImage(image, 0, 0)
+
+        const imageData = ctx.getImageData(
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        )
+
+        const pixels = imageData.data
+        const rgb = getRgb(normalizeHex(color))
+
+        for (let i = 0; i < pixels.length; i += 4) {
+          const alpha = pixels[i + 3]
+
+          // Preserve transparent background pixels.
+          if (alpha === 0) continue
+
+          const brightness =
+            (
+              pixels[i] * 0.299 +
+              pixels[i + 1] * 0.587 +
+              pixels[i + 2] * 0.114
+            ) / 255
+
+          const shade = 0.35 + brightness * 0.65
+
+          pixels[i] = Math.round(rgb.r * shade)
+          pixels[i + 1] = Math.round(rgb.g * shade)
+          pixels[i + 2] = Math.round(rgb.b * shade)
+        }
+
+        ctx.putImageData(imageData, 0, 0)
+
+        canvas.toBlob(blob => {
+          if (!blob) {
+            if (!cancelled) setImageError(true)
+            return
+          }
+
+          const url = URL.createObjectURL(blob)
+
+          // Avoid leaking a URL if the effect was cancelled
+          // while canvas.toBlob() was processing.
+          if (cancelled) {
+            URL.revokeObjectURL(url)
+            return
+          }
+
+          generatedUrl = url
+          setRecoloredImage(url)
+        }, 'image/png')
+      } catch (error) {
+        console.error('Kurta recolouring failed:', error)
+
+        if (!cancelled) setImageError(true)
+      }
+    }
+
+    image.onerror = () => {
+      if (!cancelled) setImageError(true)
+    }
+
+    image.src = imagePath
+
+    return () => {
+      cancelled = true
+
+      if (generatedUrl) {
+        URL.revokeObjectURL(generatedUrl)
+      }
+    }
+  }, [imagePath, color])
+
+  return { recoloredImage, imageError }
+}
+
+// --------------------------------------------------
+// EMBROIDERY MARK
+// --------------------------------------------------
+
+function EmbroideryMark({
+  imageUrl,
+  color,
+  large = false
+}) {
+  if (!imageUrl) {
+    return (
+      <span
+        className={
+          large
+            ? 'text-6xl inline-block leading-none'
+            : 'text-4xl inline-block leading-none'
+        }
+        role="img"
+        aria-label="Embroidery design"
+      >
+        🧵
+      </span>
+    )
+  }
+
   return (
-    <span
-      className={`${size} inline-block leading-none`}
-      role="img"
-      aria-label="Embroidery design"
+    <img
+      src={imageUrl}
+      alt="Embroidery design"
+      className={
+        large
+          ? 'w-20 h-20 object-contain'
+          : 'w-14 h-14 object-contain'
+      }
       style={{
         filter: hexToFilter(color),
         WebkitFilter: hexToFilter(color)
       }}
-    >
-      {icon}
-    </span>
+    />
   )
 }
+
 // --------------------------------------------------
-// CREATE A COMBINED CUSTOMIZED KURTA IMAGE
+// LOAD AN IMAGE
+// --------------------------------------------------
+
+function loadCanvasImage(src, useCrossOrigin = false) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+
+    if (useCrossOrigin) {
+      image.crossOrigin = 'anonymous'
+    }
+
+    image.onload = () => resolve(image)
+
+    image.onerror = () => {
+      reject(new Error(`Could not load image: ${src}`))
+    }
+
+    image.src = src
+  })
+}
+
+// --------------------------------------------------
+// CREATE CUSTOMIZED KURTA IMAGE
 // --------------------------------------------------
 
 async function createCustomizedKurtaImage({
   imagePath,
   color,
-  embroideryIcon,
+  embroideryImageUrl,
   embroideryColor,
   position,
   customizations,
   styleName
 }) {
-  const loadImage = src =>
-    new Promise((resolve, reject) => {
-      const image = new Image()
+  if (!imagePath) {
+    throw new Error('No kurta image was selected.')
+  }
 
-      image.onload = () => resolve(image)
-      image.onerror = () =>
-        reject(new Error(`Could not load image: ${src}`))
-
-      image.src = src
-    })
-
-  const image = await loadImage(imagePath)
+  const image = await loadCanvasImage(imagePath)
 
   const canvas = document.createElement('canvas')
   canvas.width = 600
   canvas.height = 800
 
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d', {
+    willReadFrequently: true
+  })
 
   if (!ctx) {
-    throw new Error('Could not create preview canvas.')
+    throw new Error('Could not create the preview canvas.')
   }
 
   ctx.clearRect(0, 0, canvas.width, canvas.height)
 
-  // Draw kurta while preserving its transparent background.
-  const scale = Math.min(
-    canvas.width / image.width,
-    canvas.height / image.height
+  // Draw the kurta using the same aspect-ratio logic
+  // as the on-screen preview.
+  const kurtaScale = Math.min(
+    canvas.width / image.naturalWidth,
+    canvas.height / image.naturalHeight
   )
 
-  const width = image.width * scale
-  const height = image.height * scale
+  const width = image.naturalWidth * kurtaScale
+  const height = image.naturalHeight * kurtaScale
+
   const left = (canvas.width - width) / 2
   const top = (canvas.height - height) / 2
 
   ctx.drawImage(image, left, top, width, height)
 
-  // Recolour the garment while preserving shading.
+  // Recolour the visible pixels while preserving alpha.
+  // Note: opaque backgrounds and other opaque details in
+  // the source image will also be recoloured. Transparent
+  // PNG assets are recommended.
   const imageData = ctx.getImageData(
     0,
     0,
@@ -276,78 +339,341 @@ async function createCustomizedKurtaImage({
   )
 
   const pixels = imageData.data
-  const hex = /^#[0-9a-f]{6}$/i.test(color || '')
-    ? color
-    : '#ffffff'
-
-  const targetR = parseInt(hex.slice(1, 3), 16)
-  const targetG = parseInt(hex.slice(3, 5), 16)
-  const targetB = parseInt(hex.slice(5, 7), 16)
+  const rgb = getRgb(normalizeHex(color))
 
   for (let i = 0; i < pixels.length; i += 4) {
     if (pixels[i + 3] === 0) continue
 
     const brightness =
-      (pixels[i] * 0.299 +
+      (
+        pixels[i] * 0.299 +
         pixels[i + 1] * 0.587 +
-        pixels[i + 2] * 0.114) /
-      255
+        pixels[i + 2] * 0.114
+      ) / 255
 
     const shade = 0.35 + brightness * 0.65
 
-    pixels[i] = Math.round(targetR * shade)
-    pixels[i + 1] = Math.round(targetG * shade)
-    pixels[i + 2] = Math.round(targetB * shade)
+    pixels[i] = clamp(Math.round(rgb.r * shade), 0, 255)
+    pixels[i + 1] = clamp(Math.round(rgb.g * shade), 0, 255)
+    pixels[i + 2] = clamp(Math.round(rgb.b * shade), 0, 255)
   }
 
   ctx.putImageData(imageData, 0, 0)
 
-  // Add embroidery at the selected position.
-  if (embroideryIcon && position?.coords) {
-    const x = Number(customizations?.x ?? 0)
-    const y = Number(customizations?.y ?? 0)
-    const size = 48 * Number(customizations?.scale ?? 1)
+  // Add the embroidery.
+  if (position?.coords) {
+    const offsetX = Number(customizations?.x ?? 0)
+    const offsetY = Number(customizations?.y ?? 0)
+    const scale = clamp(
+      Number(customizations?.scale ?? 1),
+      0.25,
+      3
+    )
     const rotation = Number(customizations?.rotation ?? 0)
 
     const px = canvas.width * (
-      Number(position.coords.x) + x
+      Number(position.coords.x) + offsetX
     ) / 100
 
     const py = canvas.height * (
-      Number(position.coords.y) + y
+      Number(position.coords.y) + offsetY
     ) / 100
 
     ctx.save()
     ctx.translate(px, py)
     ctx.rotate((rotation * Math.PI) / 180)
-    ctx.font = `${size}px sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillStyle = embroideryColor || '#ec4899'
-    ctx.fillText(embroideryIcon, 0, 0)
+
+    if (embroideryImageUrl) {
+      try {
+        const embroideryImage = await loadCanvasImage(
+          embroideryImageUrl,
+          true
+        )
+
+        const size = 90 * scale
+
+        ctx.filter = hexToFilter(embroideryColor)
+
+        ctx.drawImage(
+          embroideryImage,
+          -size / 2,
+          -size / 2,
+          size,
+          size
+        )
+
+        ctx.filter = 'none'
+      } catch (error) {
+        console.warn(
+          'Could not draw embroidery image:',
+          error
+        )
+
+        ctx.filter = 'none'
+        ctx.fillStyle = embroideryColor || '#ec4899'
+        ctx.font = `${48 * scale}px sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('🧵', 0, 0)
+      }
+    } else {
+      ctx.fillStyle = embroideryColor || '#ec4899'
+      ctx.font = `${48 * scale}px sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('🧵', 0, 0)
+    }
+
     ctx.restore()
   }
 
-  // Add the kurta name at the bottom.
+  // Preview title.
   ctx.fillStyle = 'rgba(255,255,255,0.9)'
   ctx.fillRect(20, 750, 560, 35)
 
   ctx.fillStyle = '#831843'
   ctx.font = 'bold 20px sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText(styleName || 'Your Kurta', 300, 774)
+  ctx.textBaseline = 'middle'
+
+  ctx.fillText(styleName || 'Your Kurta', 300, 767)
 
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      if (!blob) {
-        reject(new Error('Could not generate the kurta preview.'))
-        return
-      }
+    try {
+      canvas.toBlob(
+        blob => {
+          if (!blob) {
+            reject(
+              new Error('Could not generate the kurta preview.')
+            )
+            return
+          }
 
-      resolve(blob)
-    }, 'image/png')
+          resolve(blob)
+        },
+        'image/png'
+      )
+    } catch (error) {
+      reject(error)
+    }
   })
 }
+
+// --------------------------------------------------
+// DRAGGABLE AND RESIZABLE EMBROIDERY
+// --------------------------------------------------
+
+function DraggableEmbroidery({
+  imageUrl,
+  color,
+  left,
+  top,
+  scale = 1,
+  rotation = 0,
+  editable = false,
+  onMove,
+  onScaleChange,
+  large = false
+}) {
+  const dragRef = useRef(null)
+  const resizeRef = useRef(null)
+  const [dragging, setDragging] = useState(false)
+  const [resizing, setResizing] = useState(false)
+
+  const getPoint = event => {
+    const container = event.currentTarget.closest(
+      '[data-kurta-preview]'
+    )
+
+    if (!container) return null
+
+    const rect = container.getBoundingClientRect()
+
+    if (!rect.width || !rect.height) return null
+
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * 100,
+      y: ((event.clientY - rect.top) / rect.height) * 100
+    }
+  }
+
+  const startDrag = event => {
+    if (!editable || resizing) return
+
+    if (event.target.closest('[data-resize-handle]')) {
+      return
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
+
+    const point = getPoint(event)
+
+    if (!point) return
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: point.x,
+      startY: point.y,
+      originalLeft: left,
+      originalTop: top
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setDragging(true)
+  }
+
+  const moveDrag = event => {
+    const drag = dragRef.current
+
+    if (!drag || drag.pointerId !== event.pointerId) return
+
+    const point = getPoint(event)
+
+    if (!point) return
+
+    const dx = point.x - drag.startX
+    const dy = point.y - drag.startY
+
+    onMove?.({
+      x: clamp(drag.originalLeft + dx, 0, 100),
+      y: clamp(drag.originalTop + dy, 0, 100)
+    })
+  }
+
+  const endDrag = event => {
+    if (!dragRef.current) return
+
+    if (dragRef.current.pointerId !== event.pointerId) {
+      return
+    }
+
+    dragRef.current = null
+    setDragging(false)
+  }
+
+  const startResize = event => {
+    if (!editable) return
+
+    event.preventDefault()
+    event.stopPropagation()
+
+    const point = getPoint(event)
+
+    if (!point) return
+
+    resizeRef.current = {
+      pointerId: event.pointerId,
+      startX: point.x,
+      startY: point.y,
+      originalScale: scale
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+  }
+
+  const moveResize = event => {
+    const resize = resizeRef.current
+
+    if (!resize || resize.pointerId !== event.pointerId) {
+      return
+    }
+
+    const point = getPoint(event)
+
+    if (!point) return
+
+    const dx = point.x - resize.startX
+    const dy = point.y - resize.startY
+    const delta = (dx + dy) / 2
+
+    const newScale = clamp(
+      resize.originalScale + delta / 25,
+      0.25,
+      3
+    )
+
+    onScaleChange?.(newScale)
+  }
+
+  const endResize = event => {
+    if (!resizeRef.current) return
+
+    if (resizeRef.current.pointerId !== event.pointerId) {
+      return
+    }
+
+    resizeRef.current = null
+    setResizing(false)
+  }
+
+  const size = (large ? 80 : 56) * scale
+
+  return (
+    <div
+      className="absolute z-20"
+      style={{
+        left: `${left}%`,
+        top: `${top}%`,
+        transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+        width: `${size}px`,
+        height: `${size}px`,
+        touchAction: 'none',
+        cursor: editable
+          ? dragging
+            ? 'grabbing'
+            : 'grab'
+          : 'default'
+      }}
+      onPointerDown={startDrag}
+      onPointerMove={moveDrag}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
+    >
+      <div
+        className={`relative h-full w-full rounded-md ${
+          editable ? 'border-2 border-dashed border-pink-400' : ''
+        }`}
+      >
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt="Embroidery"
+            draggable={false}
+            className="pointer-events-none h-full w-full select-none object-contain"
+            style={{ filter: hexToFilter(color) }}
+          />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-4xl">
+            🧵
+          </span>
+        )}
+
+        {editable && (
+          <button
+            type="button"
+            data-resize-handle="true"
+            aria-label="Resize embroidery"
+            title="Drag to resize"
+            className="absolute -bottom-3 -right-3 z-30 h-6 w-6 rounded-full border-2 border-white bg-pink-600 shadow-md"
+            style={{
+              cursor: 'nwse-resize',
+              touchAction: 'none'
+            }}
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onLostPointerCapture={endResize}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
 // --------------------------------------------------
 // REUSABLE KURTA PREVIEW
 // --------------------------------------------------
@@ -360,6 +686,9 @@ function KurtaPreview({
   selectedPosition,
   embroideryColor,
   customizations,
+  updatePosition,
+  updateScale,
+  editable = false,
   large = false
 }) {
   const imagePath = kurtaImages[styleId]
@@ -371,66 +700,73 @@ function KurtaPreview({
 
   const x = Number(customizations?.x ?? 0)
   const y = Number(customizations?.y ?? 0)
-  const scale = Number(customizations?.scale ?? 1)
+  const scale = clamp(
+    Number(customizations?.scale ?? 1),
+    0.25,
+    3
+  )
   const rotation = Number(customizations?.rotation ?? 0)
+
+  const embroideryImage =
+    selectedEmbroidery?.preview_url ||
+    selectedEmbroidery?.image_url ||
+    ''
+
+  const baseX = Number(selectedPosition?.coords?.x ?? 50)
+  const baseY = Number(selectedPosition?.coords?.y ?? 50)
+
+  const left = clamp(baseX + x, 0, 100)
+  const top = clamp(baseY + y, 0, 100)
 
   return (
     <div
-      className={`relative w-full ${
+      data-kurta-preview
+      className={`relative mx-auto aspect-[3/4] w-full overflow-hidden rounded-2xl border border-pink-100 bg-white ${
         large ? 'max-w-lg' : 'max-w-sm'
-      } mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-pink-100 bg-white`}
+      }`}
     >
-      {!imageError ? (
+      {!imageError && (recoloredImage || imagePath) ? (
         <img
           src={recoloredImage || imagePath}
           alt={styleName || 'Selected kurta'}
-          className="absolute inset-0 w-full h-full object-contain"
-          onError={event => {
-            if (event.currentTarget.src === imagePath) {
-              console.error('Kurta image not found:', imagePath)
-            }
-          }}
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"
         />
       ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center bg-pink-50">
-          <span className="text-5xl mb-3">👗</span>
-
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-pink-50 p-4 text-center">
+          <span className="mb-3 text-5xl">👗</span>
           <p className="font-semibold text-pink-800">
             Kurta image not found
           </p>
-
-          <p className="text-sm text-pink-600 mt-2">
+          <p className="mt-2 text-sm text-pink-600">
             Check the image filename inside public/kurtas.
           </p>
         </div>
       )}
 
-      {/* EMBROIDERY PREVIEW */}
-
       {selectedEmbroidery && selectedPosition && (
-        <motion.div
-          key={`${selectedEmbroidery.id}-${selectedPosition.id}`}
-          initial={{ opacity: 0, scale: 0.5 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="absolute z-10"
-          style={{
-            left: `calc(${selectedPosition.coords.x}% + ${x}%)`,
-            top: `calc(${selectedPosition.coords.y}% + ${y}%)`,
-            transform: `translate(-50%, -50%) scale(${scale}) rotate(${rotation}deg)`,
-            transformOrigin: 'center'
+        <DraggableEmbroidery
+          imageUrl={embroideryImage}
+          color={embroideryColor}
+          left={left}
+          top={top}
+          scale={scale}
+          rotation={rotation}
+          editable={editable}
+          large={large}
+          onMove={({ x: newX, y: newY }) => {
+            updatePosition?.({
+              x: newX - baseX,
+              y: newY - baseY
+            })
           }}
-        >
-          <EmbroideryMark
-            icon={selectedEmbroidery.icon}
-            color={embroideryColor}
-            size={large ? 'text-6xl' : 'text-4xl'}
-          />
-        </motion.div>
+          onScaleChange={newScale => {
+            updateScale?.(newScale)
+          }}
+        />
       )}
 
-      {/* KURTA NAME */}
-
-      <div className="absolute bottom-3 left-3 right-3 rounded-xl bg-white/90 backdrop-blur-sm p-2 text-center">
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 rounded-xl bg-white/90 p-2 text-center backdrop-blur-sm">
         <p className="font-semibold text-pink-800">
           {styleName || 'Your Kurta'}
         </p>
@@ -450,6 +786,9 @@ export function DesignStudio() {
     fabrics,
     colors,
     embroideryDesigns,
+    loadingEmbroideryDesigns,
+    embroideryDesignsError,
+    loadEmbroideryDesigns,
     positions,
     sizes,
     updateStep,
@@ -494,10 +833,20 @@ export function DesignStudio() {
     currentDesign.customizations?.embroideryColor || '#ec4899'
 
   useEffect(() => {
-    if (selectedFabric) {
-      setFabricTexture(selectedFabric.texture || '')
-    }
+    setFabricTexture(selectedFabric?.texture || '')
   }, [selectedFabric])
+
+  // Retain the existing fabric texture state.
+  void fabricTexture
+
+  const handleEmbroideryMove = ({ x, y }) => {
+    updateCustomization('x', x)
+    updateCustomization('y', y)
+  }
+
+  const handleEmbroideryScale = scale => {
+    updateCustomization('scale', scale)
+  }
 
   // ------------------------------------------------
   // VALIDATION
@@ -550,137 +899,249 @@ export function DesignStudio() {
       return
     }
 
-    if (!user) {
+    if (!user?.id) {
       toast.error('Please login to save your design.')
       return
     }
 
+    if (
+      !selectedStyle ||
+      !selectedColor ||
+      !selectedEmbroidery ||
+      !selectedPosition
+    ) {
+      toast.error(
+        'Please complete all design selections before saving.'
+      )
+      return
+    }
+
     try {
-      await saveDesign(saveName.trim())
+      toast.loading('Preparing your design preview...', {
+        id: 'save-design-preview'
+      })
 
-      toast.success('Design saved to My Collection!')
+      // 1. Generate an image of the customized kurta.
+      const previewBlob = await createCustomizedKurtaImage({
+        imagePath: kurtaImages[selectedStyle.id],
+        color: selectedColor.hex || '#ffffff',
+        embroideryImageUrl:
+          selectedEmbroidery.preview_url ||
+          selectedEmbroidery.image_url ||
+          '',
+        embroideryColor: selectedEmbroideryColor,
+        position: selectedPosition,
+        customizations: currentDesign.customizations,
+        styleName: selectedStyle.name
+      })
 
+      if (!previewBlob) {
+        throw new Error('Could not generate the design preview.')
+      }
+
+      // 2. Upload the preview to Supabase Storage.
+      const { supabase } = await import('../lib/supabase')
+
+      const uniqueId =
+        globalThis.crypto?.randomUUID
+          ? globalThis.crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+      const fileName = `${user.id}/${uniqueId}-design.png`
+
+      const { error: uploadError } = await supabase.storage
+        .from('design-previews')
+        .upload(fileName, previewBlob, {
+          contentType: 'image/png',
+          upsert: false
+        })
+
+      if (uploadError) {
+        throw uploadError
+      }
+
+      // 3. Get the uploaded image URL.
+      const { data: imageData } = supabase.storage
+        .from('design-previews')
+        .getPublicUrl(fileName)
+
+      const previewImageUrl = imageData?.publicUrl
+
+      if (!previewImageUrl) {
+        throw new Error('Could not get the preview image URL.')
+      }
+
+      // 4. Save the design together with the preview URL.
+      const savedDesign = await saveDesign(
+        saveName.trim(),
+        previewImageUrl
+      )
+
+      if (!savedDesign?.id) {
+        throw new Error('The design could not be saved.')
+      }
+
+      toast.success('Design saved to My Collection!', {
+        id: 'save-design-preview'
+      })
+
+      setShowPreview(false)
       setShowSaveModal(false)
       setSaveName('')
     } catch (error) {
       console.error('Error saving design:', error)
 
       toast.error(
-        error?.message || 'Failed to save your design.'
+        error?.message || 'Failed to save your design.',
+        { id: 'save-design-preview' }
       )
     }
   }
 
   // ------------------------------------------------
-  // ADD TO CART
+  // ADD DESIGN TO CART — FIX FOR STEP 7 ERROR
   // ------------------------------------------------
 
- const handleAddToCart = async () => {
-  if (!user) {
-    toast.error('Please login to add your design to cart.')
-    return
-  }
+  const handleAddToCart = async () => {
+    if (!user?.id) {
+      toast.error('Please login to add your design to the cart.')
+      return
+    }
 
-  if (!selectedStyle) {
-    toast.error('Please select a kurta first.')
-    return
-  }
+    if (
+      !selectedStyle ||
+      !selectedColor ||
+      !selectedEmbroidery ||
+      !selectedPosition
+    ) {
+      toast.error(
+        'Please complete all design selections before adding to cart.'
+      )
+      return
+    }
 
-  try {
-    toast.loading('Preparing your customized kurta...', {
-      id: 'custom-kurta-cart'
-    })
+    if (
+      Array.isArray(selectedEmbroidery.positions) &&
+      !selectedEmbroidery.positions.includes(selectedPosition.id)
+    ) {
+      toast.error(
+        'That position is not available for the selected embroidery.'
+      )
+      return
+    }
 
-    // Generate a PNG containing the selected kurta colour
-    // and embroidery.
-    const previewBlob = await createCustomizedKurtaImage({
-      imagePath: kurtaImages[selectedStyle.id],
-      color: selectedColor?.hex || '#ffffff',
-      embroideryIcon: selectedEmbroidery?.icon,
-      embroideryColor: selectedEmbroideryColor,
-      position: selectedPosition,
-      customizations: currentDesign.customizations,
-      styleName: selectedStyle.name
-    })
-
-    // Upload the PNG to Supabase Storage.
-    const { supabase } = await import('../lib/supabase')
-
-    const fileName =
-      `${user.id}/${Date.now()}-custom-kurta.png`
-
-    const { error: uploadError } = await supabase.storage
-      .from('design-previews')
-      .upload(fileName, previewBlob, {
-        contentType: 'image/png',
-        upsert: false
+    try {
+      toast.loading('Preparing your design for the cart...', {
+        id: 'add-design-to-cart'
       })
 
-    if (uploadError) {
-      throw uploadError
+      // Generate the customized PNG using the original kurta artwork.
+      const previewBlob = await createCustomizedKurtaImage({
+        imagePath: kurtaImages[selectedStyle.id],
+        color: selectedColor.hex || '#ffffff',
+        embroideryImageUrl:
+          selectedEmbroidery.preview_url ||
+          selectedEmbroidery.image_url ||
+          '',
+        embroideryColor: selectedEmbroideryColor,
+        position: selectedPosition,
+        customizations: currentDesign.customizations,
+        styleName: selectedStyle.name
+      })
+
+      if (!previewBlob) {
+        throw new Error('Could not generate the design preview.')
+      }
+
+      // Upload the preview to the existing Supabase Storage bucket.
+      const { supabase } = await import('../lib/supabase')
+
+      const uniqueId = globalThis.crypto?.randomUUID
+        ? globalThis.crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+      const fileName = `${user.id}/${uniqueId}-design.png`
+
+      const { error: uploadError } = await supabase.storage
+        .from('design-previews')
+        .upload(fileName, previewBlob, {
+          contentType: 'image/png',
+          upsert: false
+        })
+
+      if (uploadError) {
+        throw uploadError
+      }
+
+      const { data: imageData } = supabase.storage
+        .from('design-previews')
+        .getPublicUrl(fileName)
+
+      const previewImageUrl = imageData?.publicUrl
+
+      if (!previewImageUrl) {
+        throw new Error('Could not get the preview image URL.')
+      }
+
+      updateField('previewImage', previewImageUrl)
+
+      // Save the design first so the cart can reference its ID.
+      const savedDesign = await saveDesign(
+        `${selectedStyle.name} - Custom Kurta`,
+        previewImageUrl
+      )
+
+      if (!savedDesign?.id) {
+        throw new Error('Could not save the design for your cart.')
+      }
+
+      await addToCart(
+        savedDesign.id,
+        1,
+        currentDesign.size || 'M'
+      )
+
+      toast.success('Your kurta was added to the cart! 🛍️', {
+        id: 'add-design-to-cart'
+      })
+
+      setShowPreview(false)
+    } catch (error) {
+      console.error('Add to cart error:', error)
+
+      toast.error(
+        error?.message || 'Could not add your design to the cart.',
+        { id: 'add-design-to-cart' }
+      )
     }
-
-    const { data: imageData } = supabase.storage
-      .from('design-previews')
-      .getPublicUrl(fileName)
-
-    const previewImageUrl = imageData?.publicUrl
-
-    if (!previewImageUrl) {
-      throw new Error('Could not create the preview image URL.')
-    }
-
-    // Save the preview URL with the design.
-    updateField('previewImage', previewImageUrl)
-
-    // Save the design and retrieve its database ID.
-    const savedDesign = await saveDesign(
-      `${selectedStyle.name} Custom Design`
-    )
-
-    if (!savedDesign?.id) {
-      throw new Error('Could not save the customized design.')
-    }
-
-    // Add the saved design to cart.
-    const result = await addToCart(
-      savedDesign.id,
-      1,
-      currentDesign.size || 'M'
-    )
-
-    if (result?.error) {
-      throw result.error
-    }
-
-    toast.success('Customized kurta added to cart!', {
-      id: 'custom-kurta-cart'
-    })
-  } catch (error) {
-    console.error('Add to cart error:', error)
-
-    toast.error(
-      error?.message || 'Failed to add your customized kurta.',
-      { id: 'custom-kurta-cart' }
-    )
   }
-}
 
   // ------------------------------------------------
-  // COMMON CARD STYLES
+  // COMMON CARD STYLE
   // ------------------------------------------------
 
   const selectedCard = isSelected =>
     'relative p-4 rounded-2xl border-2 transition-all duration-200 ' +
-    (isSelected
-      ? 'border-pink-500 bg-pink-50 shadow-md shadow-pink-100'
-      : 'border-pink-100 hover:border-pink-300 hover:bg-pink-50')
+    (
+      isSelected
+        ? 'border-pink-500 bg-pink-50 shadow-md shadow-pink-100'
+        : 'border-pink-100 hover:border-pink-300 hover:bg-pink-50'
+    )
+
+  // Shared props keep every preview consistent.
+  const previewProps = {
+    styleId: selectedStyle?.id,
+    styleName: selectedStyle?.name,
+    color: selectedColor?.hex,
+    selectedEmbroidery,
+    selectedPosition,
+    embroideryColor: selectedEmbroideryColor,
+    customizations: currentDesign.customizations
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-3 md:px-0">
-
       {/* HEADER */}
-
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -703,6 +1164,8 @@ export function DesignStudio() {
               if (window.confirm('Reset all your design progress?')) {
                 resetDesign()
                 setShowPreview(false)
+                setShowSaveModal(false)
+                setSaveName('')
                 toast.success('Design reset successfully.')
               }
             }}
@@ -714,7 +1177,6 @@ export function DesignStudio() {
         </div>
 
         {/* DESKTOP STEPS */}
-
         <div className="hidden md:flex items-center justify-center gap-2 mb-8">
           {steps.map((step, index) => (
             <div key={step.id} className="flex items-center">
@@ -726,6 +1188,7 @@ export function DesignStudio() {
                   }
                 }}
                 title={step.label}
+                aria-label={step.label}
                 className={`step-indicator ${
                   index + 1 < currentDesign.step
                     ? 'step-completed'
@@ -734,11 +1197,9 @@ export function DesignStudio() {
                       : 'step-pending'
                 }`}
               >
-                {index + 1 < currentDesign.step ? (
-                  <Check className="w-5 h-5" />
-                ) : (
-                  step.icon
-                )}
+                {index + 1 < currentDesign.step
+                  ? <Check className="w-5 h-5" />
+                  : step.icon}
               </button>
 
               {index < steps.length - 1 && (
@@ -749,7 +1210,6 @@ export function DesignStudio() {
         </div>
 
         {/* MOBILE STEPS */}
-
         <div className="md:hidden overflow-x-auto pb-3">
           <div className="flex gap-2 min-w-max">
             {steps.map((step, index) => (
@@ -780,10 +1240,8 @@ export function DesignStudio() {
       </motion.div>
 
       {/* MAIN LAYOUT */}
-
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-
           <AnimatePresence mode="wait">
             <motion.section
               key={currentDesign.step}
@@ -800,7 +1258,6 @@ export function DesignStudio() {
               </h2>
 
               {/* STEP 1: KURTA STYLE */}
-
               {currentDesign.step === 1 && (
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   {kurtaStyles.map(style => {
@@ -856,7 +1313,6 @@ export function DesignStudio() {
               )}
 
               {/* STEP 2: FABRIC */}
-
               {currentDesign.step === 2 && (
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   {fabrics.map(fabric => {
@@ -871,11 +1327,25 @@ export function DesignStudio() {
                         className={selectedCard(isSelected)}
                         aria-pressed={isSelected}
                       >
-                        <div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gradient-to-br from-pink-100 to-pink-200 flex items-center justify-center">
-                          <span className="text-6xl">
-                            {fabric.icon || '🧵'}
-                          </span>
-                        </div>
+                        
+<div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gradient-to-br from-pink-100 to-pink-200 flex items-center justify-center">
+  {fabric.image_url ? (
+    <img
+      src={fabric.image_url}
+      alt={`${fabric.name} fabric`}
+      loading="lazy"
+      className="h-full w-full object-cover"
+      onError={(event) => {
+        event.currentTarget.style.display = 'none'
+      }}
+    />
+  ) : (
+    <span className="text-sm text-pink-500">
+      No image uploaded
+    </span>
+  )}
+</div>
+
 
                         <h3 className="font-playfair font-bold text-pink-800">
                           {fabric.name}
@@ -896,8 +1366,7 @@ export function DesignStudio() {
                 </div>
               )}
 
-              {/* STEP 3: KURTA COLOR */}
-
+              {/* STEP 3: COLOR AND LIVE PREVIEW */}
               {currentDesign.step === 3 && (
                 <div>
                   <p className="text-pink-600 mb-4">
@@ -929,11 +1398,8 @@ export function DesignStudio() {
                             {isSelected && (
                               <Check
                                 className={`w-6 h-6 ${
-                                  [
-                                    '#ffffff',
-                                    '#fbbf24',
-                                    '#fef3c7'
-                                  ].includes(color.hex?.toLowerCase())
+                                  ['#ffffff', '#fbbf24', '#fef3c7']
+                                    .includes(color.hex?.toLowerCase())
                                     ? 'text-pink-700'
                                     : 'text-white'
                                 }`}
@@ -955,81 +1421,156 @@ export function DesignStudio() {
                     </h3>
 
                     <KurtaPreview
-                      styleId={selectedStyle?.id}
-                      styleName={selectedStyle?.name}
-                      color={selectedColor?.hex}
-                      customizations={currentDesign.customizations}
+                      {...previewProps}
+                      editable={Boolean(
+                        selectedEmbroidery && selectedPosition
+                      )}
+                      updatePosition={handleEmbroideryMove}
+                      updateScale={handleEmbroideryScale}
                     />
 
                     <p className="text-xs text-pink-500 text-center mt-2">
-                      Preview updates to show the selected kurta colour.
+                      Select embroidery and a position to drag or resize it.
                     </p>
                   </div>
                 </div>
               )}
 
               {/* STEP 4: EMBROIDERY */}
-
               {currentDesign.step === 4 && (
-                <div className="space-y-3">
-                  {embroideryDesigns.map(embroidery => {
-                    const isSelected =
-                      currentDesign.embroidery === embroidery.id
+                <div className="space-y-4">
+                  {loadingEmbroideryDesigns && (
+                    <div className="py-12 text-center">
+                      <div className="w-10 h-10 border-4 border-pink-200 border-t-pink-500 rounded-full animate-spin mx-auto mb-4" />
+                      <p className="font-poppins text-pink-500">
+                        Loading embroidery designs...
+                      </p>
+                    </div>
+                  )}
 
-                    return (
-                      <button
-                        type="button"
-                        key={embroidery.id}
-                        onClick={() =>
-                          updateField('embroidery', embroidery.id)
-                        }
-                        className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 text-left ${
-                          isSelected
-                            ? 'border-pink-500 bg-pink-50'
-                            : 'border-pink-100 hover:border-pink-300'
-                        }`}
-                        aria-pressed={isSelected}
-                      >
-                        <span className="text-4xl">
-                          {embroidery.icon}
-                        </span>
+                  {!loadingEmbroideryDesigns &&
+                    embroideryDesignsError && (
+                      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+                        <p className="font-semibold text-rose-700">
+                          Could not load embroidery designs
+                        </p>
 
-                        <span className="flex-1">
-                          <span className="block font-playfair font-bold text-pink-800">
-                            {embroidery.name}
+                        <p className="text-sm text-rose-500 mt-2">
+                          {embroideryDesignsError}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={loadEmbroideryDesigns}
+                          className="btn-secondary mt-4"
+                        >
+                          <RotateCcw className="w-4 h-4 inline mr-2" />
+                          Try Again
+                        </button>
+                      </div>
+                    )}
+
+                  {!loadingEmbroideryDesigns &&
+                    !embroideryDesignsError &&
+                    embroideryDesigns.length === 0 && (
+                      <div className="rounded-2xl border border-pink-100 bg-pink-50 p-8 text-center">
+                        <span className="text-5xl">🧵</span>
+
+                        <h3 className="font-playfair font-bold text-pink-800 mt-3">
+                          No embroidery designs available
+                        </h3>
+
+                        <p className="font-poppins text-sm text-pink-500 mt-2">
+                          Active embroidery designs added by the admin will appear here.
+                        </p>
+                      </div>
+                    )}
+
+                  {!loadingEmbroideryDesigns &&
+                    !embroideryDesignsError &&
+                    embroideryDesigns.map(embroidery => {
+                      const isSelected =
+                        currentDesign.embroidery === embroidery.id
+
+                      const embroideryImage =
+                        embroidery.preview_url ||
+                        embroidery.image_url ||
+                        ''
+
+                      return (
+                        <button
+                          type="button"
+                          key={embroidery.id}
+                          onClick={() => {
+                            updateField('embroidery', embroidery.id)
+                            updateField('position', null)
+                          }}
+                          className={`w-full flex items-center gap-4 p-4 rounded-2xl border-2 text-left transition-all ${
+                            isSelected
+                              ? 'border-pink-500 bg-pink-50 shadow-sm'
+                              : 'border-pink-100 hover:border-pink-300 hover:bg-pink-50'
+                          }`}
+                          aria-pressed={isSelected}
+                        >
+                          <span className="w-20 h-20 shrink-0 rounded-xl bg-white border border-pink-100 overflow-hidden flex items-center justify-center">
+                            {embroideryImage ? (
+                              <img
+                                src={embroideryImage}
+                                alt={embroidery.name}
+                                loading="lazy"
+                                className="w-full h-full object-contain p-2"
+                              />
+                            ) : (
+                              <span className="text-4xl">🧵</span>
+                            )}
                           </span>
 
-                          <span className="block text-sm text-pink-500">
-                            {embroidery.category}
+                          <span className="flex-1 min-w-0">
+                            <span className="block font-playfair font-bold text-pink-800">
+                              {embroidery.name}
+                            </span>
+
+                            <span className="block text-sm text-pink-500">
+                              {embroidery.category}
+                            </span>
+
+                            {embroidery.description && (
+                              <span className="block text-xs text-gray-500 mt-1">
+                                {embroidery.description}
+                              </span>
+                            )}
+
+                            <span className="block text-xs text-gray-500 mt-2">
+                              Positions:{' '}
+                              {(embroidery.positions || [])
+                                .map(id =>
+                                  positions.find(
+                                    position => position.id === id
+                                  )?.name
+                                )
+                                .filter(Boolean)
+                                .join(', ') || 'Not specified'}
+                            </span>
                           </span>
 
-                          <span className="block text-xs text-gray-500 mt-1">
-                            Positions:{' '}
-                            {embroidery.positions
-                              .map(id =>
-                                positions.find(position => position.id === id)
-                                  ?.name
-                              )
-                              .filter(Boolean)
-                              .join(', ')}
+                          <span className="shrink-0 text-right">
+                            <span className="block font-semibold text-pink-600">
+                              +₹{Number(embroidery.price || 0)}
+                            </span>
+
+                            {isSelected && (
+                              <span className="mt-2 inline-flex w-6 h-6 items-center justify-center rounded-full bg-pink-500 text-white">
+                                <Check className="w-4 h-4" />
+                              </span>
+                            )}
                           </span>
-                        </span>
-
-                        <span className="font-semibold text-pink-600">
-                          +₹{embroidery.price}
-                        </span>
-
-                        {isSelected && (
-                          <Check className="w-5 h-5 text-pink-500" />
-                        )}
-                      </button>
-                    )
-                  })}
+                        </button>
+                      )
+                    })}
                 </div>
               )}
 
               {/* STEP 5: EMBROIDERY POSITION */}
-
               {currentDesign.step === 5 && (
                 <div>
                   <p className="text-pink-600 mb-5">
@@ -1039,7 +1580,7 @@ export function DesignStudio() {
                   <div className="grid sm:grid-cols-2 gap-3 mb-6">
                     {positions
                       .filter(position =>
-                        selectedEmbroidery?.positions.includes(position.id)
+                        selectedEmbroidery?.positions?.includes(position.id)
                       )
                       .map(position => {
                         const isSelected =
@@ -1073,30 +1614,33 @@ export function DesignStudio() {
                       })}
                   </div>
 
+                  {selectedEmbroidery &&
+                    positions.filter(position =>
+                      selectedEmbroidery.positions?.includes(position.id)
+                    ).length === 0 && (
+                      <p className="text-sm text-rose-600 mb-4">
+                        No positions are configured for this embroidery design.
+                      </p>
+                    )}
+
                   <KurtaPreview
-                    styleId={selectedStyle?.id}
-                    styleName={selectedStyle?.name}
-                    color={selectedColor?.hex}
-                    selectedEmbroidery={selectedEmbroidery}
-                    selectedPosition={selectedPosition}
-                    embroideryColor={selectedEmbroideryColor}
-                    customizations={currentDesign.customizations}
+                    {...previewProps}
+                    editable
+                    updatePosition={handleEmbroideryMove}
+                    updateScale={handleEmbroideryScale}
                     large
                   />
 
                   <p className="text-xs text-center text-pink-500 mt-3">
-                    Embroidery positions are approximate preview locations.
+                    Drag the embroidery to reposition it. Use the corner handle to resize.
                   </p>
                 </div>
               )}
 
               {/* STEP 6: CUSTOMIZE */}
-
               {currentDesign.step === 6 && (
                 <div className="space-y-8">
-
                   {/* SIZE */}
-
                   <div>
                     <h3 className="font-playfair font-bold text-pink-800 mb-4">
                       Size & Fit
@@ -1122,7 +1666,6 @@ export function DesignStudio() {
                   </div>
 
                   {/* EMBROIDERY COLOR */}
-
                   <div>
                     <h3 className="font-playfair font-bold text-pink-800 mb-4">
                       Embroidery Color
@@ -1143,7 +1686,9 @@ export function DesignStudio() {
                           }`}
                           style={{ backgroundColor: color }}
                           aria-label={`Embroidery color ${color}`}
-                          aria-pressed={selectedEmbroideryColor === color}
+                          aria-pressed={
+                            selectedEmbroideryColor === color
+                          }
                         >
                           {selectedEmbroideryColor === color && (
                             <Check
@@ -1159,8 +1704,7 @@ export function DesignStudio() {
                     </div>
                   </div>
 
-                  {/* EMBROIDERY SIZE AND POSITION */}
-
+                  {/* TRANSFORM */}
                   <div>
                     <h3 className="font-playfair font-bold text-pink-800 mb-4">
                       Transform Embroidery
@@ -1202,7 +1746,9 @@ export function DesignStudio() {
                           min="-180"
                           max="180"
                           step="5"
-                          value={currentDesign.customizations?.rotation ?? 0}
+                          value={
+                            currentDesign.customizations?.rotation ?? 0
+                          }
                           onChange={event =>
                             updateCustomization(
                               'rotation',
@@ -1258,20 +1804,16 @@ export function DesignStudio() {
                   </div>
 
                   {/* LIVE PREVIEW */}
-
                   <div>
                     <h3 className="font-playfair font-bold text-pink-800 mb-4">
                       Live Preview
                     </h3>
 
                     <KurtaPreview
-                      styleId={selectedStyle?.id}
-                      styleName={selectedStyle?.name}
-                      color={selectedColor?.hex}
-                      selectedEmbroidery={selectedEmbroidery}
-                      selectedPosition={selectedPosition}
-                      embroideryColor={selectedEmbroideryColor}
-                      customizations={currentDesign.customizations}
+                      {...previewProps}
+                      editable
+                      updatePosition={handleEmbroideryMove}
+                      updateScale={handleEmbroideryScale}
                       large
                     />
                   </div>
@@ -1279,17 +1821,10 @@ export function DesignStudio() {
               )}
 
               {/* STEP 7: FINAL PREVIEW */}
-
               {currentDesign.step === 7 && (
                 <div className="space-y-6">
                   <KurtaPreview
-                    styleId={selectedStyle?.id}
-                    styleName={selectedStyle?.name}
-                    color={selectedColor?.hex}
-                    selectedEmbroidery={selectedEmbroidery}
-                    selectedPosition={selectedPosition}
-                    embroideryColor={selectedEmbroideryColor}
-                    customizations={currentDesign.customizations}
+                    {...previewProps}
                     large
                   />
 
@@ -1351,7 +1886,6 @@ export function DesignStudio() {
           </AnimatePresence>
 
           {/* NAVIGATION */}
-
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -1402,7 +1936,6 @@ export function DesignStudio() {
         </div>
 
         {/* RIGHT SIDEBAR */}
-
         <aside className="space-y-6">
           <div className="card-elevated p-5 lg:sticky lg:top-24">
             <h3 className="font-playfair text-xl font-bold text-pink-800 mb-5">
@@ -1464,7 +1997,6 @@ export function DesignStudio() {
       </div>
 
       {/* FULL PREVIEW MODAL */}
-
       <AnimatePresence>
         {showPreview && (
           <motion.div
@@ -1496,16 +2028,7 @@ export function DesignStudio() {
                 </button>
               </div>
 
-              <KurtaPreview
-                styleId={selectedStyle?.id}
-                styleName={selectedStyle?.name}
-                color={selectedColor?.hex}
-                selectedEmbroidery={selectedEmbroidery}
-                selectedPosition={selectedPosition}
-                embroideryColor={selectedEmbroideryColor}
-                customizations={currentDesign.customizations}
-                large
-              />
+              <KurtaPreview {...previewProps} large />
 
               <div className="text-center mt-5">
                 <p className="font-playfair text-2xl font-bold text-pink-700">
@@ -1542,7 +2065,6 @@ export function DesignStudio() {
       </AnimatePresence>
 
       {/* SAVE DESIGN MODAL */}
-
       <AnimatePresence>
         {showSaveModal && (
           <motion.div
@@ -1563,17 +2085,22 @@ export function DesignStudio() {
                 Save Your Design 💖
               </h2>
 
-              <label className="block text-sm font-medium text-pink-700 mb-2">
+              <label
+                htmlFor="design-name"
+                className="block text-sm font-medium text-pink-700 mb-2"
+              >
                 Design name
               </label>
 
               <input
+                id="design-name"
                 type="text"
                 value={saveName}
                 onChange={event => setSaveName(event.target.value)}
                 placeholder="e.g. Pink Floral Kurta"
                 className="input-field w-full mb-5"
                 autoFocus
+                maxLength={100}
               />
 
               <div className="flex gap-3">
@@ -1591,7 +2118,8 @@ export function DesignStudio() {
                 <button
                   type="button"
                   onClick={handleSaveDesign}
-                  className="btn-primary flex-1"
+                  disabled={!saveName.trim()}
+                  className="btn-primary flex-1 disabled:opacity-50"
                 >
                   <Save className="w-4 h-4 inline mr-1" />
                   Save Design

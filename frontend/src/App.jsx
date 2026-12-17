@@ -13,6 +13,7 @@ import { Dashboard } from './pages/Dashboard'
 import { DesignStudio } from './pages/DesignStudio'
 import { MyCollection } from './pages/MyCollection'
 import { Shop } from './pages/Shop'
+import { ProductDetails } from './pages/ProductDetails'
 import { Cart } from './pages/Cart'
 import { Orders } from './pages/Orders'
 import { Profile } from './pages/Profile'
@@ -25,6 +26,7 @@ import { AdminEmbroidery } from './admin/Embroidery'
 import { AdminOrders } from './admin/Orders'
 import { AdminUsers } from './admin/Users'
 import { AdminAnalytics } from './admin/Analytics'
+import { AdminPricing } from './admin/Pricing'
 
 function ProtectedRoute({ children, adminOnly = false }) {
   const { user, loading, isAdmin } = useAuth()
@@ -193,6 +195,14 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+  path="/products/:id"
+  element={
+    <ProtectedRoute>
+      <ProductDetails />
+    </ProtectedRoute>
+  }
+/>
       </Route>
 
       {/* ADMIN PAGES */}
@@ -250,6 +260,15 @@ export default function App() {
             </AdminRoute>
           }
         />
+
+        <Route
+  path="/admin/pricing"
+  element={
+    <AdminRoute>
+      <AdminPricing />
+    </AdminRoute>
+  }
+/>
       </Route>
 
       {/* DEFAULT ROUTES */}

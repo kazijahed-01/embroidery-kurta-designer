@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
+const STORAGE_KEY = 'thread_and_bloom_preferences'
+
 const defaultPreferences = {
   darkMode: false,
   accentColor: '#ec4899',
@@ -47,26 +49,58 @@ const languages = [
   { code: 'bn', name: 'বাংলা (Bengali)', flag: '🇮🇳' }
 ]
 
-function Toggle({ enabled, onClick }) {
+function createDefaultPreferences() {
+  return {
+    ...defaultPreferences,
+    notifications: {
+      ...defaultPreferences.notifications
+    },
+    privacy: {
+      ...defaultPreferences.privacy
+    }
+  }
+}
+
+function safelyParseJSON(value, fallback = null) {
+  try {
+    return JSON.parse(value)
+  } catch {
+    return fallback
+  }
+}
+
+function Toggle({ enabled, onClick, label }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className={`relative w-12 h-7 rounded-full transition-colors duration-300 ${
         enabled ? 'bg-gradient-pink-dark' : 'bg-pink-200'
       }`}
       role="switch"
       aria-checked={enabled}
+      aria-label={label || 'Toggle setting'}
     >
       <motion.div
         animate={{ x: enabled ? 24 : 3 }}
-        transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+        transition={{
+          type: 'spring',
+          stiffness: 500,
+          damping: 30
+        }}
         className="absolute top-0.5 w-6 h-6 rounded-full bg-white shadow-lg"
       />
     </button>
   )
 }
 
-function PreferenceRow({ title, description, icon: Icon, enabled, onClick }) {
+function PreferenceRow({
+  title,
+  description,
+  icon: Icon,
+  enabled,
+  onClick
+}) {
   return (
     <div className="flex items-center justify-between gap-4 p-4 bg-pink-50 rounded-xl">
       <div className="flex items-center gap-3">
@@ -77,12 +111,21 @@ function PreferenceRow({ title, description, icon: Icon, enabled, onClick }) {
         )}
 
         <div>
-          <p className="font-playfair font-medium text-pink-800">{title}</p>
-          <p className="font-poppins text-sm text-pink-500">{description}</p>
+          <p className="font-playfair font-medium text-pink-800">
+            {title}
+          </p>
+
+          <p className="font-poppins text-sm text-pink-500">
+            {description}
+          </p>
         </div>
       </div>
 
-      <Toggle enabled={enabled} onClick={onClick} />
+      <Toggle
+        enabled={enabled}
+        onClick={onClick}
+        label={`Toggle ${title}`}
+      />
     </div>
   )
 }
@@ -90,7 +133,10 @@ function PreferenceRow({ title, description, icon: Icon, enabled, onClick }) {
 export function Settings() {
   const { user } = useAuth()
 
-  const [preferences, setPreferences] = useState(defaultPreferences)
+  const [preferences, setPreferences] = useState(
+    createDefaultPreferences()
+  )
+
   const [passwordData, setPasswordData] = useState({
     current: '',
     new: '',
@@ -103,309 +149,698 @@ export function Settings() {
     confirm: false
   })
 
+  const [changingPassword, setChangingPassword] = useState(false)
+
+  /*
+   * ---------------------------------------------------------
+   * APPLY APPEARANCE
+   * ---------------------------------------------------------
+   */
+
   const applyAppearance = (darkMode, accentColor) => {
-    document.documentElement.classList.toggle('dark', darkMode)
-    document.documentElement.style.setProperty('--user-accent-color', accentColor)
-    localStorage.setItem('darkMode', JSON.stringify(darkMode))
-  }
+    if (typeof document === 'undefined') return
 
-  const loadPreferences = async () => {
-    const localDarkMode = JSON.parse(localStorage.getItem('darkMode') || 'false')
+    document.documentElement.classList.toggle('dark', Boolean(darkMode))
 
-    if (!user) {
-      const localPreferences = {
-        ...defaultPreferences,
-        darkMode: localDarkMode
-      }
+    document.documentElement.style.setProperty(
+      '--user-accent-color',
+      accentColor || '#ec4899'
+    )
 
-      setPreferences(localPreferences)
-      applyAppearance(
-        localPreferences.darkMode,
-        localPreferences.accentColor
-      )
-      return
-    }
+    localStorage.setItem(
+      'darkMode',
+      JSON.stringify(Boolean(darkMode))
+    )
 
-    const { data, error } = await supabase
-      .from('settings')
-      .select('value')
-      .eq('user_id', user.id)
-      .eq('key', 'preferences')
-      .maybeSingle()
-
-    if (error) {
-      console.error('Could not load preferences:', error)
-    }
-
-    const saved = data?.value || {}
-
-    const loadedPreferences = {
-      ...defaultPreferences,
-      ...saved,
-      darkMode:
-        typeof saved.darkMode === 'boolean'
-          ? saved.darkMode
-          : localDarkMode,
-      notifications: {
-        ...defaultPreferences.notifications,
-        ...(saved.notifications || {})
-      },
-      privacy: {
-        ...defaultPreferences.privacy,
-        ...(saved.privacy || {})
-      }
-    }
-
-    setPreferences(loadedPreferences)
-    applyAppearance(
-      loadedPreferences.darkMode,
-      loadedPreferences.accentColor
+    localStorage.setItem(
+      'accentColor',
+      accentColor || '#ec4899'
     )
   }
 
-  useEffect(() => {
-    loadPreferences()
-  }, [user])
+  /*
+   * ---------------------------------------------------------
+   * LOAD LOCAL PREFERENCES
+   * ---------------------------------------------------------
+   */
 
-  const savePreferences = async (nextPreferences) => {
-    setPreferences(nextPreferences)
+  const loadLocalPreferences = () => {
+    const saved = safelyParseJSON(
+      localStorage.getItem(STORAGE_KEY),
+      null
+    )
+
+    const oldDarkMode = safelyParseJSON(
+      localStorage.getItem('darkMode'),
+      false
+    )
+
+    const oldAccentColor =
+      localStorage.getItem('accentColor') || '#ec4899'
+
+    const loaded = {
+      ...createDefaultPreferences(),
+      ...(saved || {}),
+      darkMode:
+        typeof saved?.darkMode === 'boolean'
+          ? saved.darkMode
+          : Boolean(oldDarkMode),
+      accentColor:
+        saved?.accentColor || oldAccentColor,
+      notifications: {
+        ...defaultPreferences.notifications,
+        ...(saved?.notifications || {})
+      },
+      privacy: {
+        ...defaultPreferences.privacy,
+        ...(saved?.privacy || {})
+      }
+    }
+
+    return loaded
+  }
+
+  /*
+   * ---------------------------------------------------------
+   * SAVE LOCAL PREFERENCES
+   * ---------------------------------------------------------
+   */
+
+  const saveLocalPreferences = (nextPreferences) => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(nextPreferences)
+    )
 
     applyAppearance(
       nextPreferences.darkMode,
       nextPreferences.accentColor
     )
+  }
 
-    if (!user) return
+  /*
+   * ---------------------------------------------------------
+   * LOAD PREFERENCES
+   * ---------------------------------------------------------
+   */
 
-    const { error } = await supabase
-      .from('settings')
-      .upsert(
-        {
-          user_id: user.id,
-          key: 'preferences',
-          value: nextPreferences
-        },
-        {
-          onConflict: 'user_id,key'
+  useEffect(() => {
+    let cancelled = false
+
+    const loadPreferences = async () => {
+      const localPreferences = loadLocalPreferences()
+
+      if (!cancelled) {
+        setPreferences(localPreferences)
+
+        applyAppearance(
+          localPreferences.darkMode,
+          localPreferences.accentColor
+        )
+      }
+
+      if (!user?.id) {
+        return
+      }
+
+      try {
+        const { data, error } = await supabase
+          .from('settings')
+          .select('value')
+          .eq('user_id', user.id)
+          .eq('key', 'preferences')
+          .maybeSingle()
+
+        if (error) {
+          console.warn(
+            'Could not load settings from Supabase:',
+            error.message
+          )
+
+          return
         }
+
+        if (!data?.value) {
+          return
+        }
+
+        const saved = data.value
+
+        const loadedPreferences = {
+          ...createDefaultPreferences(),
+          ...saved,
+          notifications: {
+            ...defaultPreferences.notifications,
+            ...(saved.notifications || {})
+          },
+          privacy: {
+            ...defaultPreferences.privacy,
+            ...(saved.privacy || {})
+          }
+        }
+
+        if (!cancelled) {
+          setPreferences(loadedPreferences)
+
+          saveLocalPreferences(loadedPreferences)
+        }
+      } catch (error) {
+        console.warn(
+          'Settings loading failed:',
+          error
+        )
+      }
+    }
+
+    loadPreferences()
+
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id])
+
+  /*
+   * ---------------------------------------------------------
+   * SAVE PREFERENCES
+   * ---------------------------------------------------------
+   */
+
+  const savePreferences = async (nextPreferences) => {
+    setPreferences(nextPreferences)
+
+    // Always save locally first.
+    // This makes the buttons work even if the Supabase
+    // settings table/RLS is not configured yet.
+    saveLocalPreferences(nextPreferences)
+
+    if (!user?.id) {
+      return true
+    }
+
+    try {
+      const { error } = await supabase
+        .from('settings')
+        .upsert(
+          {
+            user_id: user.id,
+            key: 'preferences',
+            value: nextPreferences
+          },
+          {
+            onConflict: 'user_id,key'
+          }
+        )
+
+      if (error) {
+        console.warn(
+          'Could not save settings to Supabase:',
+          error.message
+        )
+
+        // Local settings are already saved.
+        return false
+      }
+
+      return true
+    } catch (error) {
+      console.warn(
+        'Settings save failed:',
+        error
       )
 
-    if (error) {
-      console.error('Could not save preferences:', error)
-      toast.error('Could not save setting 😢', { emoji: true })
+      return false
     }
   }
 
-  const toggleDarkMode = () => {
+  /*
+   * ---------------------------------------------------------
+   * DARK MODE
+   * ---------------------------------------------------------
+   */
+
+  const toggleDarkMode = async () => {
     const nextPreferences = {
       ...preferences,
       darkMode: !preferences.darkMode
     }
 
-    savePreferences(nextPreferences)
+    await savePreferences(nextPreferences)
+
     toast.success(
-      `${nextPreferences.darkMode ? 'Dark' : 'Light'} mode enabled ✨`,
+      nextPreferences.darkMode
+        ? 'Dark mode enabled ✨'
+        : 'Light mode enabled ☀️',
       { emoji: true }
     )
   }
 
-  const changeAccentColor = (accentColor) => {
-    savePreferences({
+  /*
+   * ---------------------------------------------------------
+   * ACCENT COLOR
+   * ---------------------------------------------------------
+   */
+
+  const changeAccentColor = async (accentColor) => {
+    const nextPreferences = {
       ...preferences,
       accentColor
-    })
+    }
 
-    toast.success('Accent color saved! 🎨', { emoji: true })
+    await savePreferences(nextPreferences)
+
+    toast.success(
+      'Accent color saved! 🎨',
+      { emoji: true }
+    )
   }
 
-  const toggleNotification = (key) => {
-    const enabled = !preferences.notifications[key]
+  /*
+   * ---------------------------------------------------------
+   * NOTIFICATIONS
+   * ---------------------------------------------------------
+   */
 
-    savePreferences({
+  const toggleNotification = async (key) => {
+    const enabled = !Boolean(
+      preferences.notifications?.[key]
+    )
+
+    const nextPreferences = {
       ...preferences,
       notifications: {
         ...preferences.notifications,
         [key]: enabled
       }
-    })
+    }
+
+    await savePreferences(nextPreferences)
+
+    const readableName = key
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, (letter) => letter.toUpperCase())
 
     toast.success(
-      `${key.replace(/([A-Z])/g, ' $1')} notifications ${
+      `${readableName} ${
         enabled ? 'enabled' : 'disabled'
       } ✨`,
       { emoji: true }
     )
   }
 
-  const togglePrivacy = (key) => {
-    const enabled = !preferences.privacy[key]
+  /*
+   * ---------------------------------------------------------
+   * PRIVACY
+   * ---------------------------------------------------------
+   */
 
-    savePreferences({
+  const togglePrivacy = async (key) => {
+    const enabled = !Boolean(
+      preferences.privacy?.[key]
+    )
+
+    const nextPreferences = {
       ...preferences,
       privacy: {
         ...preferences.privacy,
         [key]: enabled
       }
-    })
+    }
 
-    toast.success('Privacy preference saved! 🔒', { emoji: true })
+    await savePreferences(nextPreferences)
+
+    toast.success(
+      'Privacy preference saved! 🔒',
+      { emoji: true }
+    )
   }
 
-  const updateSimplePreference = (key, value) => {
-    savePreferences({
+  /*
+   * ---------------------------------------------------------
+   * SIMPLE PREFERENCES
+   * ---------------------------------------------------------
+   */
+
+  const updateSimplePreference = async (
+    key,
+    value
+  ) => {
+    const nextPreferences = {
       ...preferences,
       [key]: value
-    })
+    }
 
-    toast.success('Preference saved! ✨', { emoji: true })
+    await savePreferences(nextPreferences)
+
+    toast.success(
+      'Preference saved! ✨',
+      { emoji: true }
+    )
   }
+
+  /*
+   * ---------------------------------------------------------
+   * PASSWORD CHANGE
+   * ---------------------------------------------------------
+   */
 
   const handlePasswordChange = async (event) => {
     event.preventDefault()
 
+    if (changingPassword) {
+      return
+    }
+
     if (!user?.email) {
-      toast.error('Your email address is not available 😢', { emoji: true })
+      toast.error(
+        'Your email address is not available 😢',
+        { emoji: true }
+      )
+
       return
     }
 
     if (!passwordData.current) {
-      toast.error('Enter your current password 🔒', { emoji: true })
+      toast.error(
+        'Enter your current password 🔒',
+        { emoji: true }
+      )
+
+      return
+    }
+
+    if (!passwordData.new) {
+      toast.error(
+        'Enter your new password 🔒',
+        { emoji: true }
+      )
+
       return
     }
 
     if (passwordData.new.length < 6) {
-      toast.error('Password must be at least 6 characters 🔒', {
-        emoji: true
-      })
+      toast.error(
+        'Password must be at least 6 characters 🔒',
+        { emoji: true }
+      )
+
       return
     }
 
     if (passwordData.new !== passwordData.confirm) {
-      toast.error('New passwords do not match 🔒', { emoji: true })
+      toast.error(
+        'New passwords do not match 🔒',
+        { emoji: true }
+      )
+
       return
     }
 
-    const { error: verificationError } =
-      await supabase.auth.signInWithPassword({
+    if (
+      passwordData.current ===
+      passwordData.new
+    ) {
+      toast.error(
+        'New password must be different from your current password 🔒',
+        { emoji: true }
+      )
+
+      return
+    }
+
+    setChangingPassword(true)
+
+    try {
+      /*
+       * First verify the current password.
+       */
+      const {
+        error: verificationError
+      } = await supabase.auth.signInWithPassword({
         email: user.email,
         password: passwordData.current
       })
 
-    if (verificationError) {
-      toast.error('Your current password is incorrect 🔒', { emoji: true })
-      return
-    }
+      if (verificationError) {
+        toast.error(
+          'Your current password is incorrect 🔒',
+          { emoji: true }
+        )
 
-    const { error } = await supabase.auth.updateUser({
-      password: passwordData.new
-    })
+        return
+      }
 
-    if (error) {
-      console.error(error)
-      toast.error('Could not update password 😢', { emoji: true })
-      return
-    }
+      /*
+       * Now update the password.
+       */
+      const {
+        error: updateError
+      } = await supabase.auth.updateUser({
+        password: passwordData.new
+      })
 
-    setPasswordData({
-      current: '',
-      new: '',
-      confirm: ''
-    })
+      if (updateError) {
+        console.error(
+          'Password update error:',
+          updateError
+        )
 
-    toast.success('Password updated successfully! 🔒', { emoji: true })
-  }
+        toast.error(
+          updateError.message ||
+            'Could not update password 😢',
+          { emoji: true }
+        )
 
-  const handleExportData = async (format) => {
-    if (!user) return
+        return
+      }
 
-    const [designsResult, ordersResult, addressesResult] = await Promise.all([
-      supabase.from('user_designs').select('*').eq('user_id', user.id),
-      supabase
-        .from('orders')
-        .select('*, order_items(*)')
-        .eq('user_id', user.id),
-      supabase.from('addresses').select('*').eq('user_id', user.id)
-    ])
+      setPasswordData({
+        current: '',
+        new: '',
+        confirm: ''
+      })
 
-    const error =
-      designsResult.error || ordersResult.error || addressesResult.error
+      setShowPassword({
+        current: false,
+        new: false,
+        confirm: false
+      })
 
-    if (error) {
-      console.error(error)
-      toast.error('Could not export your data 😢', { emoji: true })
-      return
-    }
-
-    const designs = designsResult.data || []
-    const orders = ordersResult.data || []
-    const addresses = addressesResult.data || []
-
-    let content
-    let type
-    let filename
-
-    if (format === 'json') {
-      content = JSON.stringify(
-        {
-          exported_at: new Date().toISOString(),
-          profile: {
-            id: user.id,
-            email: user.email
-          },
-          preferences,
-          designs,
-          orders,
-          addresses
-        },
-        null,
-        2
+      toast.success(
+        'Password updated successfully! 🔒',
+        { emoji: true }
+      )
+    } catch (error) {
+      console.error(
+        'Password change failed:',
+        error
       )
 
-      type = 'application/json'
-      filename = 'thread-and-bloom-data.json'
-    } else {
-      const escapeCsv = (value) =>
-        `"${String(value ?? '').replace(/"/g, '""')}"`
+      toast.error(
+        'Something went wrong while changing your password 😢',
+        { emoji: true }
+      )
+    } finally {
+      setChangingPassword(false)
+    }
+  }
 
-      const rows = [
-        ['Type', 'Name / Order Number', 'Details', 'Date'],
-        ...designs.map((design) => [
-          'Design',
-          design.name,
-          `${design.kurta_style} - ${design.fabric}`,
-          design.created_at
-        ]),
-        ...orders.map((order) => [
-          'Order',
-          order.order_number,
-          `₹${order.total} - ${order.status}`,
-          order.created_at
-        ]),
-        ...addresses.map((address) => [
-          'Address',
-          address.label,
-          `${address.city}, ${address.state} - ${address.pincode}`,
-          address.created_at
-        ])
-      ]
+  /*
+   * ---------------------------------------------------------
+   * EXPORT DATA
+   * ---------------------------------------------------------
+   */
 
-      content = rows.map((row) => row.map(escapeCsv).join(',')).join('\n')
-      type = 'text/csv'
-      filename = 'thread-and-bloom-data.csv'
+  const handleExportData = async (format) => {
+    if (!user?.id) {
+      toast.error(
+        'Please log in to export your data.',
+        { emoji: true }
+      )
+
+      return
     }
 
-    const file = new Blob([content], { type })
-    const url = URL.createObjectURL(file)
-    const link = document.createElement('a')
+    try {
+      const [
+        designsResult,
+        ordersResult,
+        addressesResult
+      ] = await Promise.all([
+        supabase
+          .from('user_designs')
+          .select('*')
+          .eq('user_id', user.id),
 
-    link.href = url
-    link.download = filename
-    link.click()
+        supabase
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('user_id', user.id),
 
-    URL.revokeObjectURL(url)
+        supabase
+          .from('addresses')
+          .select('*')
+          .eq('user_id', user.id)
+      ])
 
-    toast.success('Your data download has started! 📥', { emoji: true })
+      const error =
+        designsResult.error ||
+        ordersResult.error ||
+        addressesResult.error
+
+      if (error) {
+        console.error(
+          'Export data error:',
+          error
+        )
+
+        toast.error(
+          'Could not export your data 😢',
+          { emoji: true }
+        )
+
+        return
+      }
+
+      const designs =
+        designsResult.data || []
+
+      const orders =
+        ordersResult.data || []
+
+      const addresses =
+        addressesResult.data || []
+
+      let content
+      let type
+      let filename
+
+      if (format === 'json') {
+        content = JSON.stringify(
+          {
+            exported_at:
+              new Date().toISOString(),
+
+            profile: {
+              id: user.id,
+              email: user.email
+            },
+
+            preferences,
+
+            designs,
+
+            orders,
+
+            addresses
+          },
+          null,
+          2
+        )
+
+        type = 'application/json'
+
+        filename =
+          'thread-and-bloom-data.json'
+      } else {
+        const escapeCsv = (value) =>
+          `"${String(
+            value ?? ''
+          ).replace(/"/g, '""')}"`
+
+        const rows = [
+          [
+            'Type',
+            'Name / Order Number',
+            'Details',
+            'Date'
+          ],
+
+          ...designs.map((design) => [
+            'Design',
+            design.name || 'Custom Design',
+            `${design.kurta_style || ''} - ${
+              design.fabric || ''
+            }`,
+            design.created_at || ''
+          ]),
+
+          ...orders.map((order) => [
+            'Order',
+            order.order_number || order.id || '',
+            `₹${order.total || 0} - ${
+              order.status || ''
+            }`,
+            order.created_at || ''
+          ]),
+
+          ...addresses.map((address) => [
+            'Address',
+            address.label || '',
+            `${address.city || ''}, ${
+              address.state || ''
+            } - ${address.pincode || ''}`,
+            address.created_at || ''
+          ])
+        ]
+
+        content = rows
+          .map((row) =>
+            row
+              .map(escapeCsv)
+              .join(',')
+          )
+          .join('\n')
+
+        type = 'text/csv'
+
+        filename =
+          'thread-and-bloom-data.csv'
+      }
+
+      const file = new Blob(
+        [content],
+        { type }
+      )
+
+      const url =
+        URL.createObjectURL(file)
+
+      const link =
+        document.createElement('a')
+
+      link.href = url
+      link.download = filename
+
+      document.body.appendChild(link)
+
+      link.click()
+
+      document.body.removeChild(link)
+
+      URL.revokeObjectURL(url)
+
+      toast.success(
+        'Your data download has started! 📥',
+        { emoji: true }
+      )
+    } catch (error) {
+      console.error(
+        'Export failed:',
+        error
+      )
+
+      toast.error(
+        'Could not export your data 😢',
+        { emoji: true }
+      )
+    }
   }
+
+  /*
+   * ---------------------------------------------------------
+   * DELETE ACCOUNT
+   * ---------------------------------------------------------
+   */
 
   const handleDeleteAccount = () => {
     toast.error(
@@ -414,13 +849,43 @@ export function Settings() {
     )
   }
 
+  /*
+   * ---------------------------------------------------------
+   * DATA FOR UI
+   * ---------------------------------------------------------
+   */
+
   const notificationDetails = [
-    ['email', 'Email', 'Receive email notifications'],
-    ['push', 'Push', 'Receive push notifications'],
-    ['orders', 'Order Updates', 'Updates about your orders'],
-    ['promotions', 'Promotions', 'Special offers and discounts'],
-    ['designUpdates', 'Design Updates', 'New embroidery designs'],
-    ['weeklyDigest', 'Weekly Digest', 'Weekly activity summary']
+    [
+      'email',
+      'Email',
+      'Receive email notifications'
+    ],
+    [
+      'push',
+      'Push',
+      'Receive push notifications'
+    ],
+    [
+      'orders',
+      'Order Updates',
+      'Updates about your orders'
+    ],
+    [
+      'promotions',
+      'Promotions',
+      'Special offers and discounts'
+    ],
+    [
+      'designUpdates',
+      'Design Updates',
+      'New embroidery designs'
+    ],
+    [
+      'weeklyDigest',
+      'Weekly Digest',
+      'Weekly activity summary'
+    ]
   ]
 
   const privacyDetails = [
@@ -434,310 +899,607 @@ export function Settings() {
       'Design Sharing',
       'Allow your designs to be featured'
     ],
-    ['analytics', 'Analytics', 'Help improve the app with usage data'],
-    ['marketing', 'Marketing Emails', 'Receive promotional emails']
+    [
+      'analytics',
+      'Analytics',
+      'Help improve the app with usage data'
+    ],
+    [
+      'marketing',
+      'Marketing Emails',
+      'Receive promotional emails'
+    ]
   ]
+
+  /*
+   * ---------------------------------------------------------
+   * UI
+   * ---------------------------------------------------------
+   */
 
   return (
     <div className="max-w-7xl mx-auto">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8"
-      >
-        <h1 className="font-playfair text-3xl md:text-4xl font-bold bg-gradient-pink-dark bg-clip-text text-transparent">
-          Settings ⚙️
-        </h1>
-        <p className="font-poppins text-pink-500 mt-1">
-          Customize your Thread & Bloom experience ✨
-        </p>
-      </motion.div>
+      {/* Header */}
 
-      <div className="space-y-6">
-        <section className="card-elevated p-6">
+      <div className="mb-8">
+        <h1 className="font-playfair text-3xl md:text-4xl font-bold text-pink-900 mb-2">
+          Settings
+        </h1>
+
+        <p className="font-poppins text-pink-600">
+          Customize your Thread & Bloom experience
+        </p>
+      </div>
+
+      <div className="space-y-8">
+
+        {/* =====================================================
+            APPEARANCE
+        ====================================================== */}
+
+        <section className="bg-white rounded-2xl shadow-lg p-6 border border-pink-100">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-pink-dark flex items-center justify-center text-white">
-              <Palette className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center">
+              <Palette className="w-6 h-6 text-pink-500" />
             </div>
+
             <div>
-              <h2 className="font-playfair text-xl font-bold text-pink-800">
+              <h2 className="font-playfair text-xl font-bold text-pink-900">
                 Appearance
               </h2>
+
               <p className="font-poppins text-sm text-pink-500">
-                Customize how Thread & Bloom looks
+                Personalize how Thread & Bloom looks
               </p>
             </div>
           </div>
 
           <div className="space-y-4">
-            <PreferenceRow
-              title="Dark Mode"
-              description="Switch between light and dark theme"
-              icon={preferences.darkMode ? Moon : Sun}
-              enabled={preferences.darkMode}
-              onClick={toggleDarkMode}
-            />
+
+            {/* Dark Mode */}
+
+            <div className="flex items-center justify-between gap-4 p-4 bg-pink-50 rounded-xl">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center">
+                  {preferences.darkMode ? (
+                    <Moon className="w-5 h-5 text-pink-500" />
+                  ) : (
+                    <Sun className="w-5 h-5 text-pink-500" />
+                  )}
+                </div>
+
+                <div>
+                  <p className="font-playfair font-medium text-pink-800">
+                    Dark Mode
+                  </p>
+
+                  <p className="font-poppins text-sm text-pink-500">
+                    Use a darker appearance
+                  </p>
+                </div>
+              </div>
+
+              <Toggle
+                enabled={preferences.darkMode}
+                onClick={toggleDarkMode}
+                label="Toggle dark mode"
+              />
+            </div>
+
+            {/* Accent Color */}
 
             <div className="p-4 bg-pink-50 rounded-xl">
-              <p className="font-playfair font-medium text-pink-800 mb-3">
-                Accent Color
-              </p>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center">
+                  <Palette className="w-5 h-5 text-pink-500" />
+                </div>
+
+                <div>
+                  <p className="font-playfair font-medium text-pink-800">
+                    Accent Color
+                  </p>
+
+                  <p className="font-poppins text-sm text-pink-500">
+                    Choose your favorite color
+                  </p>
+                </div>
+              </div>
 
               <div className="flex flex-wrap gap-3">
-                {['#ec4899', '#f43f5e', '#9333ea', '#0d9488', '#f59e0b'].map(
-                  (color) => (
-                    <button
-                      key={color}
-                      onClick={() => changeAccentColor(color)}
-                      className={`w-10 h-10 rounded-full transition-all ${
+                {[
+                  '#ec4899',
+                  '#f43f5e',
+                  '#9333ea',
+                  '#0d9488',
+                  '#f59e0b'
+                ].map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    onClick={() =>
+                      changeAccentColor(color)
+                    }
+                    aria-label={`Choose accent color ${color}`}
+                    className="w-10 h-10 rounded-full border-4 border-white shadow-md transition-transform hover:scale-110"
+                    style={{
+                      backgroundColor: color,
+                      outline:
                         preferences.accentColor === color
-                          ? 'ring-4 ring-pink-300 scale-110'
-                          : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: color }}
-                      aria-label={`Set accent color ${color}`}
-                    />
-                  )
-                )}
+                          ? `3px solid ${color}`
+                          : 'none',
+                      outlineOffset: '2px'
+                    }}
+                  />
+                ))}
               </div>
             </div>
           </div>
         </section>
 
-        <section className="card-elevated p-6">
+        {/* =====================================================
+            NOTIFICATIONS
+        ====================================================== */}
+
+        <section className="bg-white rounded-2xl shadow-lg p-6 border border-pink-100">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-pink-dark flex items-center justify-center text-white">
-              <Bell className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center">
+              <Bell className="w-6 h-6 text-pink-500" />
             </div>
+
             <div>
-              <h2 className="font-playfair text-xl font-bold text-pink-800">
+              <h2 className="font-playfair text-xl font-bold text-pink-900">
                 Notifications
               </h2>
+
               <p className="font-poppins text-sm text-pink-500">
-                Manage your notification preferences
+                Control which notifications you receive
               </p>
             </div>
           </div>
 
           <div className="space-y-3">
-            {notificationDetails.map(([key, title, description]) => (
-              <PreferenceRow
-                key={key}
-                title={title}
-                description={description}
-                icon={Bell}
-                enabled={preferences.notifications[key]}
-                onClick={() => toggleNotification(key)}
-              />
-            ))}
+            {notificationDetails.map(
+              ([key, title, description]) => (
+                <PreferenceRow
+                  key={key}
+                  title={title}
+                  description={description}
+                  icon={Bell}
+                  enabled={Boolean(
+                    preferences.notifications?.[key]
+                  )}
+                  onClick={() =>
+                    toggleNotification(key)
+                  }
+                />
+              )
+            )}
           </div>
         </section>
 
-        <section className="card-elevated p-6">
+        {/* =====================================================
+            PRIVACY & SECURITY
+        ====================================================== */}
+
+        <section className="bg-white rounded-2xl shadow-lg p-6 border border-pink-100">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-pink-dark flex items-center justify-center text-white">
-              <Shield className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center">
+              <Shield className="w-6 h-6 text-pink-500" />
             </div>
+
             <div>
-              <h2 className="font-playfair text-xl font-bold text-pink-800">
+              <h2 className="font-playfair text-xl font-bold text-pink-900">
                 Privacy & Security
               </h2>
+
               <p className="font-poppins text-sm text-pink-500">
-                Control your data and account security
+                Manage your privacy and account security
               </p>
             </div>
           </div>
 
-          <form onSubmit={handlePasswordChange} className="space-y-4">
-            <h3 className="font-playfair font-bold text-pink-800 flex items-center gap-2">
-              <Key className="w-5 h-5" />
-              Change Password
-            </h3>
+          <div className="space-y-6">
 
-            <div className="grid md:grid-cols-3 gap-4">
-              {[
-                ['current', 'Current Password'],
-                ['new', 'New Password'],
-                ['confirm', 'Confirm New Password']
-              ].map(([key, label]) => (
-                <div key={key}>
-                  <label className="input-label">{label}</label>
+            {/* Change Password */}
+
+            <div className="p-5 bg-pink-50 rounded-xl">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center">
+                  <Key className="w-5 h-5 text-pink-500" />
+                </div>
+
+                <div>
+                  <h3 className="font-playfair font-medium text-pink-800">
+                    Change Password
+                  </h3>
+
+                  <p className="font-poppins text-sm text-pink-500">
+                    Update your account password
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handlePasswordChange}
+                className="space-y-4"
+              >
+                {/* Current Password */}
+
+                <div>
+                  <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                    Current Password
+                  </label>
+
                   <div className="relative">
                     <input
-                      required
-                      type={showPassword[key] ? 'text' : 'password'}
-                      value={passwordData[key]}
+                      type={
+                        showPassword.current
+                          ? 'text'
+                          : 'password'
+                      }
+                      value={passwordData.current}
                       onChange={(event) =>
                         setPasswordData({
                           ...passwordData,
-                          [key]: event.target.value
+                          current:
+                            event.target.value
                         })
                       }
-                      className="input-field pr-10"
+                      className="w-full px-4 py-3 pr-20 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins"
+                      placeholder="Enter current password"
+                      autoComplete="current-password"
                     />
+
                     <button
                       type="button"
                       onClick={() =>
                         setShowPassword({
                           ...showPassword,
-                          [key]: !showPassword[key]
+                          current:
+                            !showPassword.current
                         })
                       }
-                      className="absolute right-3 top-2.5 text-pink-400"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-poppins text-pink-600 hover:text-pink-800"
                     >
-                      {showPassword[key] ? '👁️' : '🔒'}
+                      {showPassword.current
+                        ? 'Hide'
+                        : 'Show'}
                     </button>
                   </div>
                 </div>
-              ))}
+
+                {/* New Password */}
+
+                <div>
+                  <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                    New Password
+                  </label>
+
+                  <div className="relative">
+                    <input
+                      type={
+                        showPassword.new
+                          ? 'text'
+                          : 'password'
+                      }
+                      value={passwordData.new}
+                      onChange={(event) =>
+                        setPasswordData({
+                          ...passwordData,
+                          new:
+                            event.target.value
+                        })
+                      }
+                      className="w-full px-4 py-3 pr-20 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins"
+                      placeholder="Enter new password"
+                      autoComplete="new-password"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowPassword({
+                          ...showPassword,
+                          new:
+                            !showPassword.new
+                        })
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-poppins text-pink-600 hover:text-pink-800"
+                    >
+                      {showPassword.new
+                        ? 'Hide'
+                        : 'Show'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Confirm Password */}
+
+                <div>
+                  <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                    Confirm New Password
+                  </label>
+
+                  <div className="relative">
+                    <input
+                      type={
+                        showPassword.confirm
+                          ? 'text'
+                          : 'password'
+                      }
+                      value={
+                        passwordData.confirm
+                      }
+                      onChange={(event) =>
+                        setPasswordData({
+                          ...passwordData,
+                          confirm:
+                            event.target.value
+                        })
+                      }
+                      className="w-full px-4 py-3 pr-20 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins"
+                      placeholder="Confirm new password"
+                      autoComplete="new-password"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowPassword({
+                          ...showPassword,
+                          confirm:
+                            !showPassword.confirm
+                        })
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-sm font-poppins text-pink-600 hover:text-pink-800"
+                    >
+                      {showPassword.confirm
+                        ? 'Hide'
+                        : 'Show'}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={changingPassword}
+                  className="px-6 py-3 rounded-xl bg-gradient-pink-dark text-white font-poppins font-medium shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {changingPassword
+                    ? 'Updating...'
+                    : 'Update Password'}
+                </button>
+              </form>
             </div>
 
-            <button type="submit" className="btn-primary">
-              <Key className="w-4 h-4 mr-2" />
-              Update Password
-            </button>
-          </form>
+            {/* Privacy Settings */}
 
-          <div className="border-t border-pink-100 mt-6 pt-6 space-y-3">
-            <h3 className="font-playfair font-bold text-pink-800">
-              Privacy Preferences
-            </h3>
-
-            {privacyDetails.map(([key, title, description]) => (
-              <PreferenceRow
-                key={key}
-                title={title}
-                description={description}
-                icon={Shield}
-                enabled={preferences.privacy[key]}
-                onClick={() => togglePrivacy(key)}
-              />
-            ))}
+            <div className="space-y-3">
+              {privacyDetails.map(
+                ([key, title, description]) => (
+                  <PreferenceRow
+                    key={key}
+                    title={title}
+                    description={description}
+                    icon={Shield}
+                    enabled={Boolean(
+                      preferences.privacy?.[key]
+                    )}
+                    onClick={() =>
+                      togglePrivacy(key)
+                    }
+                  />
+                )
+              )}
+            </div>
           </div>
         </section>
 
-        <section className="card-elevated p-6">
+        {/* =====================================================
+            LANGUAGE & REGION
+        ====================================================== */}
+
+        <section className="bg-white rounded-2xl shadow-lg p-6 border border-pink-100">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-pink-dark flex items-center justify-center text-white">
-              <Globe className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center">
+              <Globe className="w-6 h-6 text-pink-500" />
             </div>
+
             <div>
-              <h2 className="font-playfair text-xl font-bold text-pink-800">
+              <h2 className="font-playfair text-xl font-bold text-pink-900">
                 Language & Region
               </h2>
+
               <p className="font-poppins text-sm text-pink-500">
-                Set your preferred language and region
+                Choose your language and regional preferences
               </p>
             </div>
           </div>
 
           <div className="grid md:grid-cols-3 gap-4">
-            <div className="p-4 bg-pink-50 rounded-xl">
-              <label className="input-label">Preferred Language</label>
+
+            {/* Language */}
+
+            <div>
+              <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                Language
+              </label>
+
               <select
                 value={preferences.language}
                 onChange={(event) =>
-                  updateSimplePreference('language', event.target.value)
+                  updateSimplePreference(
+                    'language',
+                    event.target.value
+                  )
                 }
-                className="input-field"
+                className="w-full px-4 py-3 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins bg-white"
               >
                 {languages.map((language) => (
-                  <option key={language.code} value={language.code}>
-                    {language.flag} {language.name}
+                  <option
+                    key={language.code}
+                    value={language.code}
+                  >
+                    {language.flag}{' '}
+                    {language.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="p-4 bg-pink-50 rounded-xl">
-              <label className="input-label">Currency</label>
+            {/* Currency */}
+
+            <div>
+              <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                Currency
+              </label>
+
               <select
                 value={preferences.currency}
                 onChange={(event) =>
-                  updateSimplePreference('currency', event.target.value)
+                  updateSimplePreference(
+                    'currency',
+                    event.target.value
+                  )
                 }
-                className="input-field"
+                className="w-full px-4 py-3 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins bg-white"
               >
-                <option value="INR">₹ Indian Rupee (INR)</option>
-                <option value="USD">$ US Dollar (USD)</option>
-                <option value="EUR">€ Euro (EUR)</option>
-                <option value="GBP">£ British Pound (GBP)</option>
+                <option value="INR">
+                  🇮🇳 INR - Indian Rupee
+                </option>
+
+                <option value="USD">
+                  🇺🇸 USD - US Dollar
+                </option>
+
+                <option value="EUR">
+                  🇪🇺 EUR - Euro
+                </option>
+
+                <option value="GBP">
+                  🇬🇧 GBP - British Pound
+                </option>
               </select>
             </div>
 
-            <div className="p-4 bg-pink-50 rounded-xl">
-              <label className="input-label">Date Format</label>
+            {/* Date Format */}
+
+            <div>
+              <label className="block font-poppins text-sm font-medium text-pink-700 mb-2">
+                Date Format
+              </label>
+
               <select
                 value={preferences.dateFormat}
                 onChange={(event) =>
-                  updateSimplePreference('dateFormat', event.target.value)
+                  updateSimplePreference(
+                    'dateFormat',
+                    event.target.value
+                  )
                 }
-                className="input-field"
+                className="w-full px-4 py-3 rounded-xl border border-pink-200 focus:border-pink-500 focus:ring-2 focus:ring-pink-200 outline-none font-poppins bg-white"
               >
-                <option value="DD/MM/YYYY">DD/MM/YYYY</option>
-                <option value="MM/DD/YYYY">MM/DD/YYYY</option>
-                <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                <option value="DD/MM/YYYY">
+                  DD/MM/YYYY
+                </option>
+
+                <option value="MM/DD/YYYY">
+                  MM/DD/YYYY
+                </option>
+
+                <option value="YYYY-MM-DD">
+                  YYYY-MM-DD
+                </option>
               </select>
             </div>
           </div>
         </section>
 
-        <section className="card-elevated p-6">
+        {/* =====================================================
+            DATA & STORAGE
+        ====================================================== */}
+
+        <section className="bg-white rounded-2xl shadow-lg p-6 border border-pink-100">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-gradient-pink-dark flex items-center justify-center text-white">
-              <Download className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-xl bg-pink-100 flex items-center justify-center">
+              <Download className="w-6 h-6 text-pink-500" />
             </div>
+
             <div>
-              <h2 className="font-playfair text-xl font-bold text-pink-800">
+              <h2 className="font-playfair text-xl font-bold text-pink-900">
                 Data & Storage
               </h2>
+
               <p className="font-poppins text-sm text-pink-500">
-                Download a copy of your saved data
+                Download or manage your account data
               </p>
             </div>
           </div>
 
-          <div className="p-4 bg-pink-50 rounded-xl">
-            <p className="font-poppins text-pink-600 mb-4">
-              Export your designs, orders, saved addresses, and preferences.
-            </p>
+          <div className="space-y-4">
 
-            <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => handleExportData('json')}
-                className="btn-primary"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Download JSON
-              </button>
+            {/* JSON Export */}
+
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 bg-pink-50 rounded-xl">
+              <div>
+                <p className="font-playfair font-medium text-pink-800">
+                  Download your data
+                </p>
+
+                <p className="font-poppins text-sm text-pink-500">
+                  Export your Thread & Bloom data
+                  as JSON or CSV
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleExportData('json')
+                  }
+                  className="flex items-center gap-2 px-5 py-3 rounded-xl bg-white border border-pink-200 text-pink-700 font-poppins font-medium hover:bg-pink-100 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  JSON
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleExportData('csv')
+                  }
+                  className="flex items-center gap-2 px-5 py-3 rounded-xl bg-white border border-pink-200 text-pink-700 font-poppins font-medium hover:bg-pink-100 transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  CSV
+                </button>
+              </div>
+            </div>
+
+            {/* Delete Account */}
+
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 bg-red-50 rounded-xl border border-red-100">
+              <div>
+                <p className="font-playfair font-medium text-red-800">
+                  Delete Account
+                </p>
+
+                <p className="font-poppins text-sm text-red-500">
+                  Permanently delete your Thread &
+                  Bloom account
+                </p>
+              </div>
 
               <button
-                onClick={() => handleExportData('csv')}
-                className="btn-secondary"
+                type="button"
+                onClick={handleDeleteAccount}
+                className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-red-500 text-white font-poppins font-medium hover:bg-red-600 transition-colors"
               >
-                <Download className="w-4 h-4 mr-2" />
-                Download CSV
+                <Trash2 className="w-4 h-4" />
+                Delete My Account
               </button>
             </div>
-          </div>
-
-          <div className="mt-6 p-4 bg-rose-50 rounded-xl border border-rose-100">
-            <h3 className="font-playfair font-bold text-rose-800 mb-2 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" />
-              Danger Zone
-            </h3>
-            <p className="font-poppins text-sm text-rose-600 mb-4">
-              Account deletion needs a secure backend function, so it is not
-              enabled from the frontend yet.
-            </p>
-            <button
-              onClick={handleDeleteAccount}
-              className="btn-secondary text-rose-500 border-rose-200"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Delete My Account
-            </button>
           </div>
         </section>
       </div>

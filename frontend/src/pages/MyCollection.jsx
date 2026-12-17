@@ -72,17 +72,7 @@ export function MyCollection() {
   const [editName, setEditName] = useState('')
 
   /*
-   * Database stores names such as:
-   * "Straight Kurta"
-   * "Cotton"
-   * "Floral"
-   *
-   * But some older designs may still contain IDs:
-   * "straight"
-   * "cotton"
-   * "floral"
-   *
-   * These helper functions support BOTH.
+   * Supports both database names and older IDs.
    */
 
   const getStyle = (design) => {
@@ -134,11 +124,20 @@ export function MyCollection() {
   }
 
   const getStyleName = (design) => {
-    return getStyle(design)?.name || design.kurta_style || design.kurtaStyle || 'Kurta'
+    return (
+      getStyle(design)?.name ||
+      design.kurta_style ||
+      design.kurtaStyle ||
+      'Kurta'
+    )
   }
 
   const getFabricName = (design) => {
-    return getFabric(design)?.name || design.fabric || 'Fabric'
+    return (
+      getFabric(design)?.name ||
+      design.fabric ||
+      'Fabric'
+    )
   }
 
   const getEmbroideryName = (design) => {
@@ -165,7 +164,10 @@ export function MyCollection() {
     }
 
     if (filter === 'favorites') {
-      return design.is_favorite === true || design.saved === true
+      return (
+        design.is_favorite === true ||
+        design.saved === true
+      )
     }
 
     return getStyleId(design) === filter
@@ -180,7 +182,7 @@ export function MyCollection() {
     if (selectedDesign && editName.trim()) {
       /*
        * Rename functionality can be connected to Supabase later.
-       * For now we close the editor.
+       * For now, close the editor.
        */
       toast.success('Design renamed! ✨')
       setSelectedDesign(null)
@@ -223,14 +225,17 @@ export function MyCollection() {
 
   const getPrice = (design) => {
     /*
-     * Prefer the total_price saved in Supabase.
+     * Prefer the total price saved in Supabase.
      */
-    if (design.total_price !== undefined && design.total_price !== null) {
+    if (
+      design.total_price !== undefined &&
+      design.total_price !== null
+    ) {
       return Number(design.total_price)
     }
 
     /*
-     * Fallback for older local designs.
+     * Fallback for older designs.
      */
     const style = getStyle(design)
     const fabric = getFabric(design)
@@ -282,6 +287,7 @@ export function MyCollection() {
                 ? 'bg-pink-100 text-pink-600'
                 : 'text-pink-400 hover:bg-pink-50'
             }`}
+            aria-label="Grid view"
           >
             <span className="text-xl">⊞</span>
           </button>
@@ -293,6 +299,7 @@ export function MyCollection() {
                 ? 'bg-pink-100 text-pink-600'
                 : 'text-pink-400 hover:bg-pink-50'
             }`}
+            aria-label="List view"
           >
             <span className="text-xl">☰</span>
           </button>
@@ -325,8 +332,8 @@ export function MyCollection() {
             {f === 'all'
               ? 'All Designs'
               : f === 'favorites'
-              ? '❤️ Favorites'
-              : kurtaStyles.find((s) => s.id === f)?.name}
+                ? '❤️ Favorites'
+                : kurtaStyles.find((s) => s.id === f)?.name}
           </button>
         ))}
       </motion.div>
@@ -364,7 +371,6 @@ export function MyCollection() {
         </motion.div>
       ) : (
         <AnimatePresence mode="popLayout">
-
           <motion.div
             key={viewMode}
             initial={{ opacity: 0, y: 20 }}
@@ -377,9 +383,7 @@ export function MyCollection() {
                 : 'space-y-4'
             }
           >
-
             {filteredDesigns.map((design, i) => {
-
               const style = getStyle(design)
               const fabric = getFabric(design)
               const embroidery = getEmbroidery(design)
@@ -390,6 +394,16 @@ export function MyCollection() {
 
               const customizations =
                 design.customizations || {}
+
+              /*
+               * Use the exact image saved from Design Studio.
+               * Supports both the database field and the
+               * camelCase field used by the frontend.
+               */
+              const previewImageUrl =
+                design.preview_image_url ||
+                design.previewImage ||
+                null
 
               return (
                 <motion.article
@@ -426,72 +440,106 @@ export function MyCollection() {
                     }
                   >
 
-                    <div
-                      className="absolute inset-0 bg-gradient-to-br from-pink-50 to-pink-100"
-                      style={{
-                        clipPath:
-                          kurtaSilhouettes[styleId] ||
-                          kurtaSilhouettes.straight
-                      }}
-                    >
+                    {previewImageUrl ? (
+                      /*
+                       * REAL SAVED PREVIEW
+                       *
+                       * This displays the generated PNG from
+                       * Design Studio instead of redrawing
+                       * the kurta and embroidery separately.
+                       */
+                      <img
+                        src={previewImageUrl}
+                        alt={design.name || 'Saved kurta design'}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-contain bg-white"
+                        onError={(event) => {
+                          console.error(
+                            'Could not load saved design preview:',
+                            previewImageUrl
+                          )
 
-                      <div
-                        className={`absolute inset-0 ${
-                          fabric?.texture || 'fabric-cotton'
-                        } opacity-30`}
+                          event.currentTarget.style.display = 'none'
+                        }}
                       />
-
-                      <div
-                        className="absolute inset-0"
-                        style={{
-                          backgroundColor:
-                            color?.hex ||
-                            design.color ||
-                            '#fce7f3'
-                        }}
-                      >
-                        <div className="absolute inset-0 bg-white/10" />
-                      </div>
-                    </div>
-
-                    {/* EMBROIDERY */}
-                    {embroidery && position && (
-                      <motion.div
-                        initial={{
-                          scale: 0,
-                          rotate: -180
-                        }}
-                        animate={{
-                          scale: 1,
-                          rotate: 0
-                        }}
-                        className="absolute"
-                        style={{
-                          left: `${position.coords.x}%`,
-                          top: `${position.coords.y}%`,
-                          transform: `translate(-50%, -50%) scale(${
-                            customizations.scale || 1
-                          }) rotate(${
-                            customizations.rotation || 0
-                          }deg)`,
-                          color:
-                            design.embroidery_color ||
-                            customizations.embroideryColor ||
-                            '#ec4899'
-                        }}
-                      >
-                        <span
-                          className="text-4xl"
-                          role="img"
-                          aria-hidden="true"
+                    ) : (
+                      /*
+                       * FALLBACK PREVIEW
+                       *
+                       * Used only for older designs that do
+                       * not have a saved preview image URL.
+                       */
+                      <>
+                        {/* KURTA SILHOUETTE */}
+                        <div
+                          className="absolute inset-0 bg-gradient-to-br from-pink-50 to-pink-100"
+                          style={{
+                            clipPath:
+                              kurtaSilhouettes[styleId] ||
+                              kurtaSilhouettes.straight
+                          }}
                         >
-                          {embroidery.icon || '✨'}
-                        </span>
-                      </motion.div>
+                          <div
+                            className={`absolute inset-0 ${
+                              fabric?.texture || 'fabric-cotton'
+                            } opacity-30`}
+                          />
+
+                          <div
+                            className="absolute inset-0"
+                            style={{
+                              backgroundColor:
+                                color?.hex ||
+                                (typeof design.color === 'string' &&
+                                design.color.startsWith('#')
+                                  ? design.color
+                                  : '#fce7f3')
+                            }}
+                          >
+                            <div className="absolute inset-0 bg-white/10" />
+                          </div>
+                        </div>
+
+                        {/* EMBROIDERY */}
+                        {embroidery && position && (
+                          <motion.div
+                            initial={{
+                              scale: 0,
+                              rotate: -180
+                            }}
+                            animate={{
+                              scale: 1,
+                              rotate: 0
+                            }}
+                            className="absolute"
+                            style={{
+                              left: `${position.coords.x}%`,
+                              top: `${position.coords.y}%`,
+                              transform: `translate(-50%, -50%) scale(${
+                                customizations.scale || 1
+                              }) rotate(${
+                                customizations.rotation || 0
+                              }deg)`,
+                              color:
+                                design.embroidery_color ||
+                                customizations.embroideryColor ||
+                                '#ec4899'
+                            }}
+                          >
+                            <span
+                              className="text-4xl"
+                              role="img"
+                              aria-hidden="true"
+                            >
+                              {embroidery.icon || '✨'}
+                            </span>
+                          </motion.div>
+                        )}
+                      </>
                     )}
 
                     {/* TOP BUTTONS */}
-                    <div className="absolute top-3 right-3 flex gap-1">
+                    <div className="absolute top-3 right-3 z-10 flex gap-1">
 
                       {(design.is_favorite || design.saved) && (
                         <motion.button
@@ -544,6 +592,7 @@ export function MyCollection() {
                           <button
                             onClick={handleSaveEdit}
                             className="p-2 rounded-lg bg-pink-100 text-pink-600 hover:bg-pink-200"
+                            aria-label="Save name"
                           >
                             ✓
                           </button>
@@ -553,6 +602,7 @@ export function MyCollection() {
                               setSelectedDesign(null)
                             }
                             className="p-2 rounded-lg bg-pink-100 text-pink-600 hover:bg-pink-200"
+                            aria-label="Cancel rename"
                           >
                             ✕
                           </button>
@@ -636,6 +686,7 @@ export function MyCollection() {
                             handleDelete(design)
                           }
                           className="btn-secondary text-sm px-3 py-1.5 text-rose-500 border-rose-200 hover:bg-rose-50"
+                          aria-label="Delete design"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -647,7 +698,6 @@ export function MyCollection() {
                 </motion.article>
               )
             })}
-
           </motion.div>
         </AnimatePresence>
       )}
